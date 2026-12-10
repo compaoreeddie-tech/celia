@@ -1,6 +1,2 @@
-// Renseignez ici l'adresse et la clé publique (anon / publishable) de votre projet Supabase.
-// Supabase > Project Settings > API. Ne mettez JAMAIS la clé service_role ici.
-window.CELIA_CONFIG = {
-  supabaseUrl: "https://VOTRE-PROJET.supabase.co",
-  supabaseKey: "VOTRE_CLE_PUBLIQUE"
-};
+// Projet Supabase « celia » : adresse et clé publique (publishable). Jamais de clé secrète ici.
+window.CELIA_CONFIG = { supabaseUrl: "https://yocdzrjxtivzunchtyet.supabase.co", supabaseKey: "sb_publishable_VzC-bCKdFTEbteA3AoUY7w_s4rkZVf6" };

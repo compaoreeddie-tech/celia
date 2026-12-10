@@ -142,6 +142,9 @@ const N=STEPS.length;
 const who=st=>st.roles.map(r=>ROLES[r]).join(' ou ');
 const ROLES={admin:'Administrateur',gestion:'Gestion',compta:'Comptabilité',daf:'DAF',demandeur:'Service demandeur'};
 const NATURES=['Équipement / matériel','Consommable','Prestation'];
+const URG=['Normale','Urgente','Très urgente'];
+const urgRank=e=>Math.max(0,URG.indexOf(e.urgence));
+const urgPill=e=>urgRank(e)?` <span class="pill ko">${esc(e.urgence)}</span>`:'';
 const STATUTS=['En cours','Acquis','Non acquis','Rejeté'];
 const DEF={services:[],users:{},code:{blocks:[{k:'PREFIX',on:false},{k:'SERVICE',on:true},{k:'LIEU',on:true},{k:'ANNEE',on:true},{k:'NUM',on:true}],prefix:'',sep:'-',digits:4,global:false},
  label:{org:'',format:'a4',showDesig:true,showService:true,showDate:true},kpi:{valid:['Acquis','Non acquis'],objectif:80,relance:3},sod:true};
@@ -230,15 +233,15 @@ addEventListener('hashchange',()=>{if(S.ready){render();ficheHash()}});
 
 /* ---------- À traiter ---------- */
 function exCard(e,act){const st=nextStep(e);const wait=days(Date.now()-lastAt(e));
- return `<div class="card ex"><div><h3>${esc(e.designation||'Sans désignation')}</h3>
+ return `<div class="card ex"><div><h3>${esc(e.designation||'Sans désignation')}${urgPill(e)}</h3>
  <div class="meta"><span>N° <b>${esc(e.num)}</b></span><span>${esc(svcName(e.serviceId))}</span><span><b>${fmtM(e.montant)}</b></span><span>${esc(e.fournisseur||'Fournisseur ?')}</span>${e.proforma?`<span>Proforma ${esc(e.proforma)}</span>`:''}</div>
  <div class="meta">${st?`<span>Prochaine étape : <b>${esc(st.label)}</b> (${esc(who(st))})</span><span class="${wait>relance()?'late':''}">en attente depuis ${wait<1?'aujourd’hui':Math.floor(wait)+' j'}</span>`:statutPill(e)}</div></div>
  <div class="acts">${act&&st?`${st.n===2?`<button class="btn bad" data-rej="${esc(e.id)}">Rejeter</button>`:''}<button class="btn ${st.daf?'daf':'pri'}" data-adv="${esc(e.id)}">${esc(st.btn)}</button>`:''}<button class="btn sm" data-open="${esc(e.id)}">Détails</button></div>
  ${stepsBar(e)}</div>`}
 function vTodo(){
- const list=todo().sort((a,b)=>lastAt(a)-lastAt(b));
+ const list=todo().sort((a,b)=>urgRank(b)-urgRank(a)||lastAt(a)-lastAt(b));
  const r=myRoles();
- let h=`<h2>À traiter</h2><p class="lead">${list.length?`${list.length} expression${list.length>1?'s':''} attend${list.length>1?'ent':''} votre action, la plus ancienne en premier.`:'Rien en attente pour vous.'}</p>`;
+ let h=`<h2>À traiter</h2><p class="lead">${list.length?`${list.length} expression${list.length>1?'s':''} attend${list.length>1?'ent':''} votre action : les urgentes d’abord, puis la plus ancienne.`:'Rien en attente pour vous.'}</p>`;
  if(!['gestion','compta','daf'].some(is))h+=`<div class="empty">Aucun rôle du circuit ne vous est attribué (Gestion, Comptabilité ou DAF). ${has('admin')?'En tant qu’administrateur, vous gérez les paramètres mais ne validez aucune étape. Attribuez-vous un rôle dans Paramètres, Utilisateurs, si vous en tenez un.':'L’administrateur doit vous en donner un dans Paramètres, Utilisateurs.'}</div>`;
  else if(!list.length)h+=`<div class="empty">Tout est à jour. Les expressions apparaîtront ici dès qu’une étape vous revient.</div>`;
  h+=`<div class="cards">${list.map(e=>exCard(e,true)).join('')}</div>`;
@@ -261,7 +264,7 @@ function vSuivi(){const f=S.filters,s=set();
  <label>Chez<select id="fc"><option value="">Tous</option>${['Gestion','Comptabilité','DAF','Clôturée','Rejetée'].map(x=>`<option ${f.chez===x?'selected':''}>${x}</option>`).join('')}<option value="retard" ${f.chez==='retard'?'selected':''}>En retard (plus de ${relance()} j)</option></select></label>
  <label>Statut<select id="fst"><option value="">Tous</option>${STATUTS.map(x=>`<option ${f.st===x?'selected':''}>${x}</option>`).join('')}</select></label>
  <button class="btn" id="csv">Exporter (CSV)</button></div><div id="tbl"></div>`;
- const draw=()=>{const l=filtered();$('#tbl').innerHTML=l.length?`<table class="stack"><thead><tr><th>N°</th><th>Reçue le</th><th>Désignation</th><th>Service</th><th class="n">Montant</th><th>Fournisseur</th><th>Chez</th><th>Étape</th><th>Statut</th></tr></thead><tbody>${l.map(e=>`<tr class="click" data-open="${esc(e.id)}"><td>${esc(e.num)}</td><td>${fmtD(e.dateReception)}</td><td>${esc(e.designation)}${e.test?' <span class="pill">essai</span>':''}</td><td>${esc(svcName(e.serviceId))}</td><td class="n">${fmtM(e.montant)}</td><td>${esc(e.fournisseur)}</td><td>${esc(chez(e))}${stuck(e)?`<br><span class="late" style="font-size:13px">depuis ${Math.floor(days(Date.now()-lastAt(e)))} j</span>`:''}</td><td>${e.step}/${N}</td><td>${statutPill(e)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">${S.exps.length?'Aucune expression ne correspond aux filtres.':'Aucune expression enregistrée pour l’instant.'}</div>`};
+ const draw=()=>{const l=filtered();$('#tbl').innerHTML=l.length?`<table class="stack"><thead><tr><th>N°</th><th>Reçue le</th><th>Désignation</th><th>Service</th><th class="n">Montant</th><th>Fournisseur</th><th>Chez</th><th>Étape</th><th>Statut</th></tr></thead><tbody>${l.map(e=>`<tr class="click" data-open="${esc(e.id)}"><td>${esc(e.num)}</td><td>${fmtD(e.dateReception)}</td><td>${esc(e.designation)}${urgPill(e)}${e.test?' <span class="pill">essai</span>':''}</td><td>${esc(svcName(e.serviceId))}</td><td class="n">${fmtM(e.montant)}</td><td>${esc(e.fournisseur)}</td><td>${esc(chez(e))}${stuck(e)?`<br><span class="late" style="font-size:13px">depuis ${Math.floor(days(Date.now()-lastAt(e)))} j</span>`:''}</td><td>${e.step}/${N}</td><td>${statutPill(e)}</td></tr>`).join('')}</tbody></table>`:`<div class="empty">${S.exps.length?'Aucune expression ne correspond aux filtres.':'Aucune expression enregistrée pour l’instant.'}</div>`};
  draw();
  $('#fq').oninput=e=>{f.q=e.target.value;draw()};$('#fs').onchange=e=>{f.svc=e.target.value;draw()};$('#fc').onchange=e=>{f.chez=e.target.value;draw()};$('#fst').onchange=e=>{f.st=e.target.value;draw()};
  $('#csv').onclick=()=>{const l=filtered();const head=['N°','Date réception','Désignation','Nature','Service','Montant FCFA','Fournisseur','N° proforma','Date transmission compta','Signature DAF','Date acquisition','N° bordereau de livraison','Chez','Étape','Statut','Code équipement'];
@@ -279,7 +282,8 @@ function fieldsHTML(x,i){const s=set();const p=i==null?'':`data-i="${i}" `;const
  <div><label>Service concerné<input ${p}name="serviceName" list="svcdl" autocomplete="off" placeholder="Tapez pour chercher…" class="${m(x.serviceId)}" value="${esc(x.serviceId?svcName(x.serviceId):(x.serviceName||''))}"></label><div class="note svchint" style="margin-top:4px;min-height:20px"></div></div>
  <label>Montant (FCFA)<input type="number" min="0" step="1" ${p}name="montant" class="${m(x.montant)}" value="${esc(x.montant??'')}"></label>
  <label>Fournisseur<input ${p}name="fournisseur" class="${m(x.fournisseur)}" value="${esc(x.fournisseur||'')}"></label>
- <label>N° de proforma<input ${p}name="proforma" class="${m(x.proforma)}" value="${esc(x.proforma||'')}"></label>`}
+ <label>N° de proforma<input ${p}name="proforma" class="${m(x.proforma)}" value="${esc(x.proforma||'')}"></label>
+ <label>Urgence<select ${p}name="urgence">${URG.map(n=>`<option ${(x.urgence||'Normale')===n?'selected':''}>${n}</option>`).join('')}</select></label>`}
 function vNew(){
  const imp=S.imp;
  let h=`<h2>Nouvelle expression de besoin</h2><p class="lead">Importez un PDF qui contient une ou plusieurs expressions, ou saisissez-en une à la main.</p>
@@ -324,7 +328,7 @@ function askNewSvc(name,inp){const box=inp.parentElement.nextElementSibling;cons
   if(findSvc(n)){inp.value=findSvc(n).name;inp.dispatchEvent(new Event('input',{bubbles:true}));return}if(set().services.some(v=>v.abbr===a)){toast('L’abréviation '+a+' existe déjà');return}
   const id='svc-'+uidGen();const v={name:n,abbr:a,lieux:'',active:true,createdBy:actor(),createdAt:Date.now()};
   try{await S.db.doc('services/'+id).set(v);S.extraSvc=[...(S.extraSvc||[]),{...v,id}];fillDl();inp.value=n;inp.dispatchEvent(new Event('input',{bubbles:true}));toast('Service créé : '+n+' ('+a+')')}catch(e){toast('Création refusée : '+(e?.message||e))}}}
-function clean(x){return {dateReception:x.dateReception||'',designation:(x.designation||'').trim(),nature:x.nature||NATURES[0],serviceId:(x.serviceName!=null?findSvc(x.serviceName)?.id:x.serviceId)||x.serviceId||'',montant:x.montant===''||x.montant==null?null:Number(x.montant),fournisseur:(x.fournisseur||'').trim(),proforma:(x.proforma||'').trim()}}
+function clean(x){return {dateReception:x.dateReception||'',designation:(x.designation||'').trim(),nature:x.nature||NATURES[0],serviceId:(x.serviceName!=null?findSvc(x.serviceName)?.id:x.serviceId)||x.serviceId||'',montant:x.montant===''||x.montant==null?null:Number(x.montant),fournisseur:(x.fournisseur||'').trim(),proforma:(x.proforma||'').trim(),urgence:URG.includes(x.urgence)?x.urgence:'Normale'}}
 function checkMiss(x){const m=[];if(!x.dateReception)m.push('date de réception');if(!x.designation)m.push('désignation');if(!x.serviceId)m.push('service (choisissez-le dans la liste ou créez-le)');if(x.montant==null||isNaN(x.montant))m.push('montant');return m.join(', ')}
 async function bump(key,count){return window.CELIA_bump(key,count)}
 async function createExps(list,src,extra={}){
@@ -375,13 +379,13 @@ function openEx(id){const e=S.exps.find(x=>x.id===id);if(!e)return;const st=next
  const canEdit=is('gestion')&&e.step<2&&e.statut!=='Rejeté';
  layer(`<div class="ov" data-close><aside class="panel" role="dialog" aria-label="Détail de l’expression">
  <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div class="note">${esc(e.num)}</div><h2 style="font-size:24px;margin-top:4px">${esc(e.designation)}</h2></div><button class="btn sm" data-close>Fermer</button></div>
- <div style="margin:14px 0">${statutPill(e)} <span class="note">· ${esc(chez(e))}</span></div>${stepsBar(e)}
- ${st?`<div class="card" style="margin-top:16px"><b>Prochaine étape : ${esc(st.label)}</b><div class="note">${esc(who(st))}</div>${why?`<p class="note">${esc(why)}</p>`:`<div class="acts" style="justify-content:flex-start;margin-top:10px">${st.n===2?`<button class="btn bad" data-rej="${esc(e.id)}">Rejeter</button>`:''}<button class="btn ${st.daf?'daf':'pri'}" data-adv="${esc(e.id)}">${esc(st.btn)}</button></div>`}</div>`:''}
+ <div style="margin:14px 0">${statutPill(e)}${urgPill(e)} <span class="note">· ${esc(chez(e))}</span></div>${stepsBar(e)}
+ ${st?`<div class="card" style="margin-top:16px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div><b>Prochaine étape : ${esc(st.label)}</b><div class="note">${esc(who(st))}</div></div><button class="btn sm" data-notify="${esc(e.id)}">Prévenir</button></div>${why?`<p class="note">${esc(why)}</p>`:`<div class="acts" style="justify-content:flex-start;margin-top:10px">${st.n===2?`<button class="btn bad" data-rej="${esc(e.id)}">Rejeter</button>`:''}<button class="btn ${st.daf?'daf':'pri'}" data-adv="${esc(e.id)}">${esc(st.btn)}</button></div>`}</div>`:''}
  ${e.code?`<div class="sec"><h2>Code équipement</h2><div class="codebox">${esc(e.code)}</div><div class="note" style="margin:6px 0">Destination actuelle : ${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</div><div class="acts" style="justify-content:flex-start"><button class="btn" data-lbl="${esc(e.id)}">Télécharger l’étiquette</button>${is('gestion')?`<button class="btn" data-move="${esc(e.id)}">Changer la destination</button>`:''}</div></div>`:''}
  ${e.statut==='Rejeté'&&is('gestion')?`<div class="card" style="margin-top:16px;border-color:var(--coral)"><b>Expression rejetée</b><p class="note">${esc(e.motif||'')}</p><button class="btn pri" data-reopen="${esc(e.id)}">Corriger et renvoyer dans le circuit</button></div>`:''}
  ${e.statut==='Non acquis'&&is('gestion')?`<div class="card" style="margin-top:16px"><b>Marquée non acquise</b><p class="note">Si la livraison arrive finalement, enregistrez-la ici.</p><button class="btn pri" data-late-acq="${esc(e.id)}">Finalement acquis</button></div>`:''}
  ${e.pdf?`<div class="sec"><h2>Document d’origine</h2><a class="btn" href="${esc('/_blob/'+e.pdf.id)}" target="_blank" rel="noopener">Ouvrir ${esc(e.pdf.name||'le PDF')}</a></div>`:''}
- <div class="sec"><h2>Informations</h2><dl class="kv"><dt>Reçue le</dt><dd>${fmtD(e.dateReception)}</dd><dt>Nature</dt><dd>${esc(e.nature)}</dd><dt>Service</dt><dd>${esc(svcName(e.serviceId))}</dd><dt>Montant</dt><dd>${fmtM(e.montant)}</dd><dt>Fournisseur</dt><dd>${esc(e.fournisseur||'—')}</dd><dt>N° proforma</dt><dd>${esc(e.proforma||'—')}</dd><dt>Transmise à la compta</dt><dd>${fmtT(hist.find(h=>h.step===2&&h.kind!=='reject')?.at)}</dd>${e.dafSignedAt?`<dt>Signée par la DAF le</dt><dd>${fmtD(e.dafSignedAt)}</dd>`:''}${e.acquiredAt?`<dt>Acquis le</dt><dd>${fmtD(e.acquiredAt)}</dd>`:''}${e.bl?`<dt>Bordereau de livraison</dt><dd>${esc(e.bl)}</dd>`:''}${e.motif?`<dt>Motif du rejet</dt><dd>${esc(e.motif)}</dd>`:''}</dl>${canEdit?`<button class="btn sm" style="margin-top:10px" data-edit="${esc(e.id)}">Modifier la fiche</button>`:''}</div>
+ <div class="sec"><h2>Informations</h2><dl class="kv"><dt>Reçue le</dt><dd>${fmtD(e.dateReception)}</dd><dt>Nature</dt><dd>${esc(e.nature)}</dd><dt>Service</dt><dd>${esc(svcName(e.serviceId))}</dd><dt>Montant</dt><dd>${fmtM(e.montant)}</dd><dt>Fournisseur</dt><dd>${esc(e.fournisseur||'—')}</dd><dt>N° proforma</dt><dd>${esc(e.proforma||'—')}</dd><dt>Urgence</dt><dd>${esc(e.urgence||'Normale')}</dd><dt>Transmise à la compta</dt><dd>${fmtT(hist.find(h=>h.step===2&&h.kind!=='reject')?.at)}</dd>${e.dafSignedAt?`<dt>Signée par la DAF le</dt><dd>${fmtD(e.dafSignedAt)}</dd>`:''}${e.acquiredAt?`<dt>Acquis le</dt><dd>${fmtD(e.acquiredAt)}</dd>`:''}${e.bl?`<dt>Bordereau de livraison</dt><dd>${esc(e.bl)}</dd>`:''}${e.motif?`<dt>Motif du rejet</dt><dd>${esc(e.motif)}</dd>`:''}</dl>${canEdit?`<button class="btn sm" style="margin-top:10px" data-edit="${esc(e.id)}">Modifier la fiche</button>`:''}</div>
  <div class="sec"><h2>Historique</h2><ol class="tl">${done}${rest}</ol><p class="note">L’historique ne peut pas être modifié.</p></div></aside></div>`);S.panel=id}
 function layer(h){S.panel=null;$('#layer').innerHTML=h;const f=$('#layer [data-close]:not(.ov)')||$('#layer button');f?.focus()}
 function closeLayer(){S.panel=null;$('#layer').innerHTML=''}
@@ -433,6 +437,21 @@ function askReopen(id){const e=S.exps.find(x=>x.id===id);
 async function lateAcq(id){const cur=await freshEx(id);if(!cur||cur.statut!=='Non acquis')return;const {id:_,closedAt,...data}=cur;
  await S.db.doc('expressions/'+id).set({...data,statut:'En cours',step:N-1,history:[...(cur.history||[]),{step:N-1,by:actor(),at:Date.now(),kind:'late',comment:''}]});
  const e={id,...data,statut:'En cours',step:N-1};S.exps=S.exps.map(x=>x.id===id?e:x);askClose(e)}
+async function askNotify(id){const e=S.exps.find(x=>x.id===id);const st=e&&nextStep(e);if(!st)return;
+ const U=set().users||{},td=today();
+ let ids=Object.entries(U).filter(([k,u])=>(u.roles||[]).some(r=>st.roles.includes(r))).map(([k,u])=>u.absentUntil&&u.absentUntil>=td&&u.delegate?u.delegate:k);
+ ids=[...new Set(ids)].filter(k=>k!==S.uid);let ps={};try{ps=await S.user.profiles(ids)||{}}catch(_){}
+ const names=ids.map(k=>ps[k]?.name||nm(k)),mails=ids.map(k=>ps[k]?.email).filter(Boolean);
+ const subj=`CELIA : ${e.num} attend votre action (${st.label})`;
+ const txt=`Bonjour,\n\nL’expression de besoin ${e.num} « ${e.designation||''} » (${svcName(e.serviceId)}, ${fmtM(e.montant)})${urgRank(e)?' ['+e.urgence+']':''} attend votre action : ${st.label}.\n\nOuvrir dans CELIA : ${APP_URL}#fiche-${e.id}\n\nMerci.`;
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><div class="modal form" role="dialog" aria-label="Prévenir"><h2 style="font-size:22px">Prévenir</h2>
+ <p class="note">Prochaine étape : <b>${esc(st.label)}</b> (${esc(who(st))}).<br>${names.length?'À prévenir : '+names.map(esc).join(', '):'Aucune autre personne n’a ce rôle dans Paramètres, Utilisateurs.'}</p>
+ <textarea rows="7" readonly style="width:100%">${esc(txt)}</textarea>
+ <div class="acts" style="justify-content:flex-start;flex-wrap:wrap"><a class="btn pri" style="text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn" style="text-decoration:none;color:inherit" href="mailto:${mails.map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(txt)}">E-mail</a><button type="button" class="btn" id="ntcopy">Copier le message</button><button type="button" class="btn" data-close>Fermer</button></div>
+ <p class="note">Le message part de votre téléphone ou de votre messagerie : choisissez le destinataire dans WhatsApp.</p></div></div>`);
+ $('#ntcopy').onclick=async()=>{try{await navigator.clipboard.writeText(txt);toast('Message copié')}catch(_){toast('Copie impossible')}}}
+function confirmTwice(sel,msg,go){const box=$(sel);if(!box)return false;box.innerHTML=`<div class="card" style="border-color:var(--coral);margin-top:8px"><p>${esc(msg)}</p><div class="acts" style="justify-content:flex-start"><button class="btn bad" id="ctgo">Confirmer la restauration</button><button class="btn" id="ctno">Annuler</button></div></div>`;
+ $('#ctgo').onclick=async()=>{$('#ctgo').disabled=true;await go()};$('#ctno').onclick=()=>{box.innerHTML=''};return true}
 function askEdit(id){const e=S.exps.find(x=>x.id===id);
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fe"><h2 style="font-size:22px">Modifier la fiche</h2>${fieldsHTML(e)}<div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">Enregistrer</button></div></form></div>`);wireSvc($('#fe'));
  $('#fe').onsubmit=async ev=>{ev.preventDefault();const x=clean(Object.fromEntries(new FormData(ev.target)));const m=checkMiss(x);if(m){toast('À compléter : '+m);return}
@@ -546,6 +565,7 @@ function vSet(){const s=set();const c=s.code,L=s.label;
  ${(()=>{const cnt=r=>people.filter(p=>(s.users?.[p]?.roles||[]).includes(r)).length;const low=['gestion','compta','daf'].filter(r=>cnt(r)<2);return low.length?`<p class="note" style="color:var(--amber)">Conseil : prévoyez au moins deux personnes pour ${low.map(r=>ROLES[r]).join(', ')}, pour couvrir les absences.</p>`:''})()}
  <form class="card form" id="fnu" style="margin-top:16px;max-width:none"><b>Ajouter un utilisateur</b><p class="note">Le compte est créé tout de suite, sans e-mail. Transmettez l’adresse et le mot de passe provisoire à la personne : elle devra le changer à sa première connexion.</p>${S.nuMsg?`<div class="card" style="border-color:var(--green);margin:8px 0">${S.nuMsg}</div>`:''}<div class="grid2"><label>Nom et prénom<input name="name" required></label><label>Adresse e-mail<input name="email" type="email" required></label><label>Mot de passe provisoire<input name="pw" id="nupw" required minlength="8" autocomplete="off"></label><label>Service<select name="svc"><option value="">—</option>${s.services.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label></div><div class="chips">${['gestion','compta','daf','demandeur','admin'].map(r=>`<label class="chip"><input type="checkbox" name="r" value="${r}"> ${ROLES[r]}</label>`).join('')}</div><div><button class="btn pri" id="nubtn">Créer le compte</button></div></form>
  <form class="card form" id="frp" style="margin-top:12px;max-width:none"><b>Mot de passe oublié par un collègue</b><p class="note">Choisissez la personne : un nouveau mot de passe provisoire est créé, à lui transmettre. Elle devra le changer à sa prochaine connexion.</p><div class="grid2"><label>Personne<select name="who" required><option value="">—</option>${people.filter(p=>p!==S.uid).map(p=>`<option value="${esc(p)}">${esc(nm(p))}</option>`).join('')}</select></label><div style="align-self:end"><button class="btn" id="rpbtn">Créer un nouveau mot de passe</button></div></div></form></div>
+ <div class="sec"><h2>Sauvegarde</h2><p class="note">Téléchargez régulièrement toutes les données (expressions, historique, services, réglages, compteurs) dans un fichier à garder en lieu sûr. Les PDF joints ne sont pas inclus.</p><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn pri" id="bkdl">Télécharger une sauvegarde</button><label class="btn" style="cursor:pointer">Restaurer une sauvegarde<input type="file" id="bkup" accept="application/json,.json" style="display:none"></label></div><div class="note" id="bkmsg" style="margin-top:8px"></div></div>
  <div class="sec"><h2>Remise à zéro</h2><div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn bad" id="reset">Repartir à zéro (jour du lancement)</button><span class="note">Efface toutes les expressions et remet les numéros à 1. Les services, rôles et réglages sont conservés.</span></div></div>
  <div class="sec"><h2>Format du code équipement</h2><div class="grid2"><div>${c.blocks.map((b,i)=>`<div class="blk"><input type="checkbox" style="width:20px;height:20px" data-b="${i}" ${b.on?'checked':''} aria-label="Inclure ${BLK[b.k]}"><span>${BLK[b.k]}</span><button class="btn sm" data-up="${i}" ${i?'':'disabled'} aria-label="Monter">↑</button><button class="btn sm" data-dn="${i}" ${i<c.blocks.length-1?'':'disabled'} aria-label="Descendre">↓</button></div>`).join('')}</div>
  <div class="form"><label>Préfixe fixe<input id="cpre" value="${esc(c.prefix)}" maxlength="10" placeholder="Ex. EQ"></label><label>Séparateur<select id="csep">${['-','/','.','_',''].map(x=>`<option value="${x}" ${c.sep===x?'selected':''}>${x||'aucun'}</option>`).join('')}</select></label>
@@ -583,6 +603,19 @@ function vSet(){const s=set();const c=s.code,L=s.label;
    if(m)throw new Error(m);
    S.nuMsg='<b>Nouveau mot de passe pour '+esc(nm(who))+'</b><br>Mot de passe provisoire : <code>'+esc(pw)+'</code>';toast('Mot de passe réinitialisé');render()}
   catch(err){toast('Réinitialisation refusée : '+(err?.message||err));b.disabled=false}};
+
+ if($('#bkdl'))$('#bkdl').onclick=async()=>{const b=$('#bkdl');b.disabled=true;try{const rows=[];for(let f=0;;f+=1000){const {data,error}=await window.SB.from('docs').select('coll,id,data,updated_at').range(f,f+999);if(error)throw error;rows.push(...data);if(data.length<1000)break}
+  let counters={};try{counters=await window.CELIA_counters()}catch(_){}
+  const out={app:'CELIA',version:1,date:new Date().toISOString(),docs:rows,counters};await save('celia-sauvegarde-'+today()+'.json',new Blob([JSON.stringify(out)],{type:'application/json'}));
+  $('#bkmsg').textContent='Sauvegarde créée : '+rows.filter(r=>r.coll==='expressions').length+' expressions.'}catch(err){toast('Sauvegarde impossible : '+(err?.message||err))}b.disabled=false};
+ if($('#bkup'))$('#bkup').onchange=async ev=>{const f=ev.target.files?.[0];ev.target.value='';if(!f)return;let j;try{j=JSON.parse(await f.text())}catch(_){toast('Fichier illisible');return}
+  if(j?.app!=='CELIA'||!Array.isArray(j.docs)){toast('Ce fichier n’est pas une sauvegarde CELIA');return}
+  const rows=j.docs.filter(r=>r&&typeof r.id==='string'&&r.data&&(r.coll==='expressions'||r.coll==='services'||(r.coll==='config'&&r.id==='settings')));
+  const ne=rows.filter(r=>r.coll==='expressions').length;
+  if(!confirmTwice('#bkmsg',`Restaurer la sauvegarde du ${fmtT(Date.parse(j.date))} : ${ne} expressions et les réglages. Les fiches présentes portant le même identifiant seront remplacées.`,async()=>{
+   try{const now=new Date().toISOString();for(let i=0;i<rows.length;i+=200){const {error}=await window.SB.from('docs').upsert(rows.slice(i,i+200).map(r=>({coll:r.coll,id:r.id,data:r.data,updated_at:now})));if(error)throw error}
+    for(const [k,v] of Object.entries(j.counters||{})){const cur=await bump(k,0);if(Number(v)>cur)await bump(k,Number(v)-cur)}
+    $('#bkmsg').textContent='Sauvegarde restaurée : '+ne+' expressions.';toast('Sauvegarde restaurée')}catch(err){toast('Restauration refusée : '+(err?.message||err))}}))return};
  /* test users */
  if($('#ftu'))$('#ftu').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);const roles=fd.getAll('r');if(!roles.length){toast('Cochez au moins un rôle');return}saveSet({testUsers:[...(s.testUsers||[]),{id:uidGen(),name:String(fd.get('name')).trim(),roles,serviceId:fd.get('svc')||''}]})};
  document.querySelectorAll('[data-deltu]').forEach(b=>b.onclick=()=>{if(S.actAs===b.dataset.deltu)S.actAs=null;saveSet({testUsers:(s.testUsers||[]).filter(u=>u.id!==b.dataset.deltu)})});
@@ -607,10 +640,10 @@ function vSet(){const s=set();const c=s.code,L=s.label;
 }
 
 /* ---------- clics globaux ---------- */
-document.addEventListener('click',e=>{const t=e.target.closest('[data-open],[data-adv],[data-rej],[data-close],[data-lbl],[data-edit],[data-move],[data-reopen],[data-late-acq],[data-late]');if(!t)return;
+document.addEventListener('click',e=>{const t=e.target.closest('[data-open],[data-adv],[data-rej],[data-close],[data-notify],[data-lbl],[data-edit],[data-move],[data-reopen],[data-late-acq],[data-late]');if(!t)return;
  if(t.hasAttribute('data-close')){if(t.classList.contains('ov')&&e.target!==t)return;closeLayer();return}
  e.preventDefault();
- if(t.dataset.open)openEx(t.dataset.open);else if(t.dataset.adv)askAdvance(t.dataset.adv);else if(t.dataset.rej)askReject(t.dataset.rej);
+ if(t.dataset.notify)askNotify(t.dataset.notify);else if(t.dataset.open)openEx(t.dataset.open);else if(t.dataset.adv)askAdvance(t.dataset.adv);else if(t.dataset.rej)askReject(t.dataset.rej);
  else if(t.dataset.lbl)labelsPdf([S.exps.find(x=>x.id===t.dataset.lbl)]);else if(t.dataset.edit)askEdit(t.dataset.edit);else if(t.dataset.move)askMove(t.dataset.move);else if(t.dataset.reopen)askReopen(t.dataset.reopen);else if(t.dataset.lateAcq)lateAcq(t.dataset.lateAcq);else if(t.hasAttribute('data-late')){S.filters.chez='retard';location.hash='#suivi';render()}});
 
 boot();

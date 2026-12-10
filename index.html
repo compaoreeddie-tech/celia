@@ -66,12 +66,12 @@ th{font-size:13px;color:var(--mute);font-weight:600;background:var(--soft)}
 td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}
 .empty{padding:40px 20px;text-align:center;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:14px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
 .form{display:grid;gap:14px;max-width:760px}
 .drop{border:2px dashed var(--green2);border-radius:14px;padding:26px;text-align:center;background:color-mix(in srgb,var(--lime) 30%,transparent);cursor:pointer}
 .drop.over{background:color-mix(in srgb,var(--lime) 70%,transparent)}
 .miss{border-color:var(--coral)!important;background:color-mix(in srgb,var(--coral) 8%,var(--card))}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:14px;margin-bottom:18px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .kpi .v{font:700 clamp(30px,4vw,44px)/1 "Inter Tight",sans-serif;margin:8px 0 4px;white-space:nowrap}
 .kpi .s{font-size:13px;color:var(--mute)}
@@ -93,7 +93,9 @@ tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:18px;font-size:14px;cursor:pointer;background:var(--card)}
 .chip input{width:auto;margin:0}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;z-index:40;max-width:90vw}
-.codebox{font:700 22px/1.2 "Inter Tight",sans-serif;letter-spacing:.02em;padding:12px 16px;background:var(--lime);color:#1B5E20;border-radius:10px;display:inline-block}
+.codebox{font:700 22px/1.2 "Inter Tight",sans-serif;letter-spacing:.02em;padding:12px 16px;background:var(--lime);color:#1B5E20;border-radius:10px;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+html{overflow-x:clip}
+.bar .btn{max-width:100%;white-space:normal}
 .label{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff;color:#000;width:300px}
 .label svg{width:90px;height:90px;flex:none}
 .note{font-size:13px;color:var(--mute)}
@@ -292,7 +294,7 @@ function vNew(){
  if(imp?.error)h+=`<div class="card" style="margin-top:14px;border-color:var(--coral)">${esc(imp.error)}</div>`;
  if(imp?.rows?.length){h+=`<div class="sec"><h2>${imp.rows.length} expression${imp.rows.length>1?'s':''} trouvée${imp.rows.length>1?'s':''} dans « ${esc(imp.file)} »</h2><p class="note">Les champs encadrés en corail sont vides ou incertains : complétez-les. Décochez une expression pour l’ignorer.</p><div class="cards">${imp.rows.map((x,i)=>`<div class="card"><label class="chip" style="margin-bottom:10px"><input type="checkbox" data-keep="${i}" ${x.keep!==false?'checked':''}> Garder l’expression ${i+1}</label><div class="grid2">${fieldsHTML(x,i)}</div></div>`).join('')}</div>
  <div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="btn pri" id="saveImp">Enregistrer les expressions cochées</button><button class="btn" id="cancelImp">Annuler l’import</button></div></div>`}
- h+=`<div class="sec"><h2>Saisie manuelle</h2><form class="form card" id="fNew" style="max-width:none"><div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">${fieldsHTML({dateReception:today(),nature:NATURES[0]})}</div><label style="max-width:520px">Pièce jointe (proforma en PDF, facultatif)<input type="file" name="pj" accept="application/pdf"></label><div><button class="btn pri" type="submit">Enregistrer l’expression</button></div></form></div>`;
+ h+=`<div class="sec"><h2>Saisie manuelle</h2><form class="form card" id="fNew" style="max-width:none"><div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))">${fieldsHTML({dateReception:today(),nature:NATURES[0]})}</div><label style="max-width:520px">Pièce jointe (proforma en PDF, facultatif)<input type="file" name="pj" accept="application/pdf"></label><div><button class="btn pri" type="submit">Enregistrer l’expression</button></div></form></div>`;
  $('#main').innerHTML=h;
  const inp=$('#pdf'),dr=$('#drop');dr.onclick=()=>inp.click();dr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click()}};
  dr.ondragover=e=>{e.preventDefault();dr.classList.add('over')};dr.ondragleave=()=>dr.classList.remove('over');
@@ -530,7 +532,7 @@ function vKpi(){const k=S.k,s=set();
   <div class="kpi" style="${L.filter(stuck).length?'border-color:var(--coral)':''}"><div class="s">En retard</div><div class="v" style="${L.filter(stuck).length?'color:var(--coralInk)':''}">${L.filter(stuck).length}</div><div class="s">bloquées depuis plus de ${relance()} j · <a href="#suivi" data-late>voir</a></div></div>
   <div class="kpi"><div class="s">Délai moyen complet</div><div class="v">${fd(avgT)}</div><div class="s">de la réception au retour à la gestion</div></div>
   <div class="kpi"><div class="s">Montant validé</div><div class="v" style="font-size:clamp(22px,2.6vw,30px)">${fmtM(sum(val))}</div><div class="s">dont acquis ${fmtM(sum(acq))}</div></div></div>
-  <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"><div class="card"><h3 style="font-size:18px;margin-bottom:4px">Où le temps passe</h3><p class="note" style="margin:0 0 14px">Délai moyen avant chaque étape.</p><div class="rows">${del.map(d=>`<div class="row"><span>${esc(d.st.label)}</span><span class="t"><i style="width:${d.avg==null?0:Math.max(2,d.avg/mx*100)}%;${d.avg!=null&&d.avg===mx&&mx>0.01?'background:var(--coral)':''}"></i></span><span class="n">${fd(d.avg)}</span></div>`).join('')}</div></div>
+  <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))"><div class="card"><h3 style="font-size:18px;margin-bottom:4px">Où le temps passe</h3><p class="note" style="margin:0 0 14px">Délai moyen avant chaque étape.</p><div class="rows">${del.map(d=>`<div class="row"><span>${esc(d.st.label)}</span><span class="t"><i style="width:${d.avg==null?0:Math.max(2,d.avg/mx*100)}%;${d.avg!=null&&d.avg===mx&&mx>0.01?'background:var(--coral)':''}"></i></span><span class="n">${fd(d.avg)}</span></div>`).join('')}</div></div>
   <div class="card"><h3 style="font-size:18px;margin-bottom:12px">Par service</h3>${bySvc.length?`<div class="scroll"><table><thead><tr><th>Service</th><th class="n">Expressions</th><th class="n">Validées</th><th class="n">Taux</th><th class="n">Montant</th></tr></thead><tbody>${bySvc.map(x=>`<tr><td>${esc(x.v.name)}</td><td class="n">${x.n}</td><td class="n">${x.ok}</td><td class="n">${x.c?Math.round(x.ok/x.c*100)+' %':'—'}</td><td class="n">${fmtM(x.m)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Aucune donnée.</p>'}</div></div>`};
  draw();[['#kf','from'],['#kt','to'],['#ks','svc'],['#kfo','four'],['#kn','nat']].forEach(([i,f])=>$(i).onchange=e=>{k[f]=e.target.value;draw()});
 }
@@ -628,7 +630,7 @@ function vSet(){const s=set();const c=s.code,L=s.label;
   b.disabled=true;b.textContent='Effacement…';try{for(const e of S.exps)await S.db.doc('expressions/'+e.id).delete();await S.db.doc('config/counters').set({});toast('Application remise à zéro')}catch(err){toast('Effacement interrompu : '+(err?.message||err))}render()};
  /* code */
  const cc={...c,blocks:c.blocks.map(b=>({...b}))};
- const prev=()=>{cc.prefix=$('#cpre').value;cc.sep=$('#csep').value;cc.digits=Math.min(8,Math.max(2,+$('#cdig').value||4));cc.global=$('#cglob').checked;$('#cprev').textContent=codeParts(cc,ex,'SALLE2',42).join(cc.sep)||'—'};prev();
+ const prev=()=>{cc.prefix=$('#cpre').value;cc.sep=$('#csep').value;cc.digits=Math.min(8,Math.max(2,+$('#cdig').value||4));cc.global=$('#cglob').checked;$('#cprev').innerHTML=codeBreaks(codeParts(cc,ex,'SALLE2',42).join(cc.sep))||'—'};prev();
  ['#cpre','#csep','#cdig','#cglob'].forEach(i=>$(i).oninput=$(i).onchange=prev);
  document.querySelectorAll('[data-b]').forEach(el=>el.onchange=()=>{cc.blocks[+el.dataset.b].on=el.checked;prev()});
  const mv=(i,d)=>{const b=cc.blocks;[b[i],b[i+d]]=[b[i+d],b[i]];saveSet({code:cc})};

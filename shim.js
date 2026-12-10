@@ -169,6 +169,11 @@
     if (error) throw error; return Number(data);
   };
 
+  window.CELIA_counters = async () => {
+    const { data, error } = await sb.rpc('lire_compteurs');
+    if (error) throw error; return data || {};
+  };
+
   /* ---------- utilisateur ---------- */
   const user = {
     id: async () => session.user.id,
@@ -176,7 +181,7 @@
     me: async () => ({ name: profile?.full_name || session.user.email }),
     async profiles(ids) {
       const { data } = await sb.from('profiles').select('id,full_name,email').in('id', ids.filter(i => /^[0-9a-f-]{36}$/i.test(i)));
-      return Object.fromEntries((data || []).map(p => [p.id, { name: p.full_name || p.email }]));
+      return Object.fromEntries((data || []).map(p => [p.id, { name: p.full_name || p.email, email: p.email || '' }]));
     },
   };
 

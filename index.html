@@ -475,6 +475,10 @@ function qrSvg(t){if(typeof qrcode==='undefined')return '<span class="note">QR i
 const APP_URL=location.origin+location.pathname;
 const qrText=e=>APP_URL+'#fiche-'+e.id;
 const qrTextOld=e=>[e.code,e.designation,'Service : '+svcName(e.destServiceId||e.serviceId),e.lieu?'Lieu : '+e.lieu:'','Acquis le '+fmtD(e.acquiredAt),'Expression '+e.num].filter(Boolean).join('\n');
+const codeBreaks=c=>esc(c).replace(/([_\-./:])/g,'$1<wbr>');
+function codeLines(doc,code,tw,max){const parts=String(code||'').split(/(?<=[_\-./: ])/);const out=[];let cur='';
+ const push=t=>{while(doc.getTextWidth(t)>tw&&t.length>1){let k=t.length;while(k>1&&doc.getTextWidth(t.slice(0,k))>tw)k--;out.push(t.slice(0,k));t=t.slice(k)}return t};
+ for(const p of parts){if(cur&&doc.getTextWidth(cur+p)>tw){out.push(cur);cur=''}cur=push(cur+p)}if(cur)out.push(cur);return out.slice(0,max)}
 async function labelsPdf(list){
  if(!window.jspdf||typeof qrcode==='undefined'){toast('Le module PDF n’a pas pu se charger.');return}
  const L=set().label;const {jsPDF}=window.jspdf;const a4=L.format==='a4';
@@ -485,7 +489,7 @@ async function labelsPdf(list){
   doc.setFillColor(0,0,0);for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))doc.rect(x+3+c*cell,y+3+r*cell,cell+.02,cell+.02,'F');
   const tx=x+qs+5,tw=W-qs-7;let ty=y+6;doc.setFont('helvetica','normal');
   if(L.org){doc.setFontSize(6.5);doc.text(doc.splitTextToSize(L.org,tw)[0],tx,ty);ty+=4}
-  doc.setFont('helvetica','bold');doc.setFontSize(a4?9:8);const cl=doc.splitTextToSize(e.code,tw).slice(0,2);doc.text(cl,tx,ty);ty+=cl.length*3.8+1;
+  doc.setFont('helvetica','bold');let fs=a4?9:8,cl;for(;;){doc.setFontSize(fs);cl=codeLines(doc,e.code,tw,99);if(cl.length<=3||fs<=6)break;fs-=.5}doc.text(cl,tx,ty);ty+=cl.length*fs*.42+1;
   doc.setFont('helvetica','normal');doc.setFontSize(6.5);
   if(L.showDesig){const d=doc.splitTextToSize(e.designation||'',tw).slice(0,2);doc.text(d,tx,ty);ty+=d.length*2.8}
   if(L.showService){doc.text(doc.splitTextToSize(svcName(e.destServiceId||e.serviceId),tw)[0],tx,ty);ty+=2.8}
@@ -633,7 +637,7 @@ function vSet(){const s=set();const c=s.code,L=s.label;
  function confirmNum(){toast('Le numéro doit rester dans le code pour qu’il soit unique.');return false}
  /* label */
  const lp=()=>{const o={org:$('#lorg').value,showDesig:$('#ld').checked,showService:$('#ls').checked,showDate:$('#lt').checked};const code=codeParts(cc,ex,'SALLE2',42).join(cc.sep);
-  $('#lprev').innerHTML=qrSvg(APP_URL+'#fiche-exemple')+`<div style="font-size:12px;line-height:1.35">${o.org?`<div>${esc(o.org)}</div>`:''}<div style="font-weight:700;font-size:15px">${esc(code)}</div>${o.showDesig?'<div>Ordinateur portable</div>':''}${o.showService?`<div>${esc(s.services[0]?.name||'Service')}</div>`:''}${o.showDate?`<div>Acquis le ${fmtD(today())}</div>`:''}</div>`;return o};lp();
+  $('#lprev').innerHTML=qrSvg(APP_URL+'#fiche-exemple')+`<div style="font-size:12px;line-height:1.35;flex:1;min-width:0;overflow-wrap:anywhere">${o.org?`<div>${esc(o.org)}</div>`:''}<div style="font-weight:700;font-size:15px">${codeBreaks(code)}</div>${o.showDesig?'<div>Ordinateur portable</div>':''}${o.showService?`<div>${esc(s.services[0]?.name||'Service')}</div>`:''}${o.showDate?`<div>Acquis le ${fmtD(today())}</div>`:''}</div>`;return o};lp();
  ['#lorg','#ld','#ls','#lt'].forEach(i=>$(i).oninput=$(i).onchange=lp);
  $('#lsave').onclick=()=>saveSet({label:{...lp(),format:$('#lfmt').value}});
  $('#ksave').onclick=()=>saveSet({kpi:{valid:[...document.querySelectorAll('[data-kv]')].filter(x=>x.checked).map(x=>x.dataset.kv),objectif:Number($('#kobj').value)||0,relance:Math.max(1,Number($('#krel').value)||3)}});

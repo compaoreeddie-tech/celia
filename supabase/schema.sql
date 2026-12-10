@@ -100,6 +100,15 @@ begin
   delete from public.counters where true;
 end $$;
 grant execute on function public.bump_counter(text,int), public.reset_counters() to authenticated;
+-- Lecture des compteurs pour la sauvegarde (administrateur seulement)
+create or replace function public.lire_compteurs() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'réservé à l''administrateur'; end if;
+  return coalesce((select jsonb_object_agg(key, value) from public.counters), '{}'::jsonb);
+end $$;
+revoke execute on function public.lire_compteurs() from public, anon;
+grant execute on function public.lire_compteurs() to authenticated;
 
 -- 5. Temps réel
 do $$ begin

@@ -42,8 +42,8 @@
     return g;
   }
   const field = (name, label, type = 'text', extra = '') =>
-    `<label style="display:block;margin:10px 0 4px;font-weight:600;font-size:14px">${label}</label>
-     <input name="${name}" type="${type}" ${extra} style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #c9d8c2;border-radius:8px;font-size:15px">`;
+    `<label style="display:block;margin:10px 0 4px;font-weight:600;font-size:14px;color:#111">${label}</label>
+     <input name="${name}" type="${type}" ${extra} style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #c9d8c2;border-radius:8px;font-size:15px;background:#fff;color:#111">`;
   const btn = (t, attrs = '') => `<button ${attrs} style="width:100%;margin-top:16px;padding:11px;border:0;border-radius:8px;background:#2E7D32;color:#fff;font-weight:700;font-size:15px;cursor:pointer">${t}</button>`;
   const link = (t, a) => `<a href="#" data-a="${a}" style="color:#2E7D32;font-size:14px">${t}</a>`;
   const msg = (t, ok) => `<p style="margin:12px 0 0;font-size:14px;color:${ok ? '#2E7D32' : '#b3261e'}">${esc(t)}</p>`;

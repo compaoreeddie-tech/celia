@@ -11,7 +11,11 @@ const json = (body: unknown, status = 200) =>
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405);
-  // La fonction est déployée avec la vérification du jeton Supabase : seuls les utilisateurs connectés l'appellent.
+  // Seuls les utilisateurs connectés à CELIA peuvent lire un PDF.
+  const who = await fetch(Deno.env.get("SUPABASE_URL") + "/auth/v1/user", {
+    headers: { Authorization: req.headers.get("Authorization") || "", apikey: Deno.env.get("SUPABASE_ANON_KEY") || "" },
+  });
+  if (!who.ok) return json({ error: "Connexion requise" }, 401);
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) return json({ error: "Clé Gemini absente : ajoutez le secret GEMINI_API_KEY dans Supabase." }, 500);
   const model = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";

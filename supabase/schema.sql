@@ -45,6 +45,11 @@ language sql stable security definer set search_path = public as $$
                    from public.docs where coll='config' and id='settings'), false);
 $$;
 
+-- Accès API (au cas où l'accès automatique est désactivé sur le projet)
+grant usage on schema public to anon, authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.docs to authenticated;
+
 -- 3. Règles d'accès
 drop policy if exists "profils lisibles" on public.profiles;
 create policy "profils lisibles" on public.profiles for select to authenticated using (true);
@@ -92,7 +97,7 @@ create or replace function public.reset_counters() returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'réservé à l''administrateur'; end if;
-  delete from public.counters;
+  delete from public.counters where true;
 end $$;
 grant execute on function public.bump_counter(text,int), public.reset_counters() to authenticated;
 

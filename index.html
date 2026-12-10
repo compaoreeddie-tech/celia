@@ -334,8 +334,9 @@ function clean(x){return {dateReception:x.dateReception||'',designation:(x.desig
 function checkMiss(x){const m=[];if(!x.dateReception)m.push('date de réception');if(!x.designation)m.push('désignation');if(!x.serviceId)m.push('service (choisissez-le dans la liste ou créez-le)');if(x.montant==null||isNaN(x.montant))m.push('montant');return m.join(', ')}
 async function bump(key,count){return window.CELIA_bump(key,count)}
 async function createExps(list,src,extra={}){
- const y=new Date().getFullYear();let n=await bump('exp'+y,list.length);const now=Date.now();
- for(const x of list){n++;const id=uidGen();const e={...x,...extra,circuit:2,...(testUser()?{test:true}:{}),num:`EB-${y}-${String(n).padStart(4,'0')}`,step:1,statut:'En cours',created:now,source:src||'',history:[{step:1,by:actor(),at:now,comment:src?'Importée depuis '+src:''}]};
+ const y=new Date().getFullYear();let n=null;try{n=await bump('exp'+y,list.length)}catch(err){if(!err?.offline)throw err}const now=Date.now();
+ for(const x of list){const id=uidGen();let num,pend;if(n==null){num=`EB-${y}-ATT${uidGen().slice(-5).toUpperCase()}`;pend=[{tok:num,key:'exp'+y,pre:`EB-${y}-`,suf:'',digits:4}]}else{n++;num=`EB-${y}-${String(n).padStart(4,'0')}`}
+  const e={...x,...extra,circuit:2,...(testUser()?{test:true}:{}),...(pend?{pend}:{}),num,step:1,statut:'En cours',created:now,source:src||'',history:[{step:1,by:actor(),at:now,comment:src?'Importée depuis '+src:''}]};
   await S.db.doc('expressions/'+id).set(e)}
 }
 async function importPdf(file){
@@ -428,9 +429,9 @@ function askClose(e){const s=set();const isEq=e.nature===NATURES[0];const sv=svc
  const f=$('#fcl');const upd=()=>{const fd=new FormData(f);$('#dacq').style.display=fd.get('st')==='Acquis'?'':'none';if(!isEq)return;$('#eqz').style.display=fd.get('st')==='Acquis'?'':'none';$('#prev').textContent=codeParts(s.code,sv,fd.get('lieu'),'?').join(s.code.sep)};upd();f.oninput=upd;
  f.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(f);const stt=fd.get('st');const da=fd.get('da')||today();const bl=String(fd.get('bl')||'').trim();if(stt==='Acquis'&&!bl){toast('Saisissez le n° du bordereau de livraison');f.bl.focus();return}
   const extra={statut:stt,closedAt:Date.now(),...(stt==='Acquis'?{acquiredAt:da,bl}:{})};
-  if(isEq&&stt==='Acquis'){extra.lieu=String(fd.get('lieu')||'');extra.code=await nextCode(sv,extra.lieu);extra.destServiceId=e.serviceId}
+  if(isEq&&stt==='Acquis'){extra.lieu=String(fd.get('lieu')||'');extra.code=await nextCode(sv,extra.lieu);extra.destServiceId=e.serviceId;if(S.codePend){extra.pend=[S.codePend];S.codePend=null}}
   const cm=(stt==='Acquis'?'Marquée Acquis, livrée le '+fmtD(da)+', bordereau de livraison n° '+bl:'Marquée Non acquis')+(extra.code?'. Code attribué : '+extra.code:'')+(fd.get('c')?'. '+String(fd.get('c')).trim():'');
-  if(await advance(e.id,extra,cm)){closeLayer();toast(extra.code?'Acquis. Code attribué : '+extra.code:'Statut enregistré : '+stt)}}}
+  if(await advance(e.id,extra,cm)){closeLayer();toast(extra.pend?'Acquis. Le code équipement définitif sera attribué au retour du réseau.':extra.code?'Acquis. Code attribué : '+extra.code:'Statut enregistré : '+stt)}}}
 function askReopen(id){const e=S.exps.find(x=>x.id===id);
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fro" style="width:min(760px,96vw)"><h2 style="font-size:22px">Corriger et renvoyer</h2><p class="note">Motif du rejet : ${esc(e.motif||'—')}</p><div class="grid2">${fieldsHTML(e)}</div><label>Ce qui a été corrigé (obligatoire)<textarea name="why" rows="2" required></textarea></label><p class="note">L’expression repart à l’étape « Validation gestion ». Son historique est conservé.</p><div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">Renvoyer</button></div></form></div>`);wireSvc($('#fro'));
  $('#fro').onsubmit=async ev=>{ev.preventDefault();const fd=Object.fromEntries(new FormData(ev.target));const x=clean(fd);const m=checkMiss(x);if(m){toast('À compléter : '+m);return}const why=String(fd.why||'').trim();if(!why)return;
@@ -472,7 +473,10 @@ function autoAbbr(name,list){const stop=new Set(['DE','DU','DES','LA','LE','LES'
 const clip=v=>String(v||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Z0-9]/g,'');
 function codeParts(c,sv,lieu,num){const y=new Date().getFullYear();return c.blocks.filter(b=>b.on).map(b=>b.k==='PREFIX'?clip(c.prefix):b.k==='SERVICE'?clip(sv?.abbr||'SVC'):b.k==='LIEU'?clip(lieu):b.k==='ANNEE'?String(y):num==='?'?'#'.repeat(c.digits):String(num).padStart(c.digits,'0')).filter(Boolean)}
 async function nextCode(sv,lieu){const c=set().code;const key='eq:'+(c.global?'global':codeParts(c,sv,lieu,'?').filter(p=>!p.startsWith('#')).join(c.sep));
- const n=(await bump(key,1))+1;return codeParts(c,sv,lieu,n).join(c.sep)}
+ try{const n=(await bump(key,1))+1;return codeParts(c,sv,lieu,n).join(c.sep)}catch(err){if(!err?.offline)throw err}
+ const parts=codeParts(c,sv,lieu,'?'),i=parts.findIndex(p=>/^#+$/.test(p)),tok='ATT'+uidGen().slice(-5).toUpperCase();
+ const pre=parts.slice(0,i).map(p=>p+c.sep).join(''),suf=parts.slice(i+1).map(p=>c.sep+p).join('');
+ S.codePend={tok:pre+tok+suf,key,pre,suf,digits:c.digits};return pre+tok+suf}
 function qrSvg(t){if(typeof qrcode==='undefined')return '<span class="note">QR indisponible</span>';const q=qrcode(0,'M');q.addData(unescape(encodeURIComponent(t)));q.make();const n=q.getModuleCount();let p='';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))p+=`M${c} ${r}h1v1h-1z`;return `<svg viewBox="-2 -2 ${n+4} ${n+4}" aria-hidden="true"><rect x="-2" y="-2" width="${n+4}" height="${n+4}" fill="#fff"/><path d="${p}" fill="#000"/></svg>`}
 const APP_URL=location.origin+location.pathname;
 const qrText=e=>APP_URL+'#fiche-'+e.id;

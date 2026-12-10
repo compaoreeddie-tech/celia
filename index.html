@@ -142,7 +142,7 @@ const STEPS=[
  {n:6,label:'Acquisition',btn:'Marquer acquis',done:'Acquisition enregistrée par la gestion',roles:['gestion']}];
 const N=STEPS.length;
 const who=st=>st.roles.map(r=>ROLES[r]).join(' ou ');
-const ROLES={admin:'Administrateur',gestion:'Gestion',compta:'Comptabilité',daf:'DAF',demandeur:'Service demandeur'};
+const ROLES={admin:'Administrateur',gestion:'Gestion',compta:'Comptabilité',daf:'DAF',demandeur:'Service demandeur',technique:'Service technique'};
 const NATURES=['Équipement / matériel','Consommable','Prestation'];
 const URG=['Normale','Urgente','Très urgente'];
 const urgRank=e=>Math.max(0,URG.indexOf(e.urgence));
@@ -211,9 +211,14 @@ function watchNew(reset){const mine=new Set([...todo(),...(is('gestion')?S.exps.
  if(reset||!S.seen){S.seen=mine;return}const fresh=[...mine].filter(k=>{if(S.seen.has(k))return false;const e=S.exps.find(x=>x.id===k.split(':')[0]);const h=(e?.history||[]).slice(-1)[0];return !h||h.by!==actor()});S.seen=mine;
  if(fresh.length){beep();const e=S.exps.find(x=>x.id===fresh[0].split(':')[0]);toast((fresh.length>1?fresh.length+' nouvelles expressions à traiter':'Nouvelle expression à traiter')+(e?' : '+e.num+' · '+e.designation:''))}}
 /* ---------- navigation ---------- */
-const VIEWS=[['a-traiter','À traiter'],['suivi','Suivi'],['nouvelle','Nouvelle expression','gestion'],['acquisitions','Attente d’acquisition','gestion'],['indicateurs','Indicateurs'],['equipements','Équipements'],['parametres','Paramètres','admin']];
-const allowed=v=>!v[2]||(v[2]==='admin'?has('admin'):is(v[2]));
-function view(){const h=location.hash.slice(1);if(h.startsWith('fiche-'))return 'suivi';return VIEWS.find(v=>v[0]===h&&allowed(v))?.[0]||'a-traiter'}
+const VIEWS=[['a-traiter','À traiter'],['suivi','Suivi'],['nouvelle','Nouvelle expression',['gestion','technique']],['acquisitions','Attente d’acquisition','gestion'],['indicateurs','Indicateurs'],['equipements','Équipements'],['parametres','Paramètres','admin']];
+/* Service technique seul : transmettre un fichier, suivre ses transmissions, étiquettes des équipements */
+const techOnly=()=>is('technique')&&!['gestion','compta','daf','demandeur','admin'].some(r=>myRoles().has(r));
+const TECH_VIEWS=['nouvelle','suivi','equipements'];
+const viewLabel=x=>techOnly()?({nouvelle:'Transmettre un fichier',suivi:'Mes transmissions'})[x[0]]||x[1]:x[1];
+const allowed=v=>(!techOnly()||TECH_VIEWS.includes(v[0]))&&(!v[2]||(v[2]==='admin'?has('admin'):[].concat(v[2]).some(is)));
+const mine=e=>(e.history||[])[0]?.by===S.uid;
+function view(){const h=location.hash.slice(1);if(h.startsWith('fiche-'))return 'suivi';return VIEWS.find(v=>v[0]===h&&allowed(v))?.[0]||(techOnly()?'nouvelle':'a-traiter')}
 const relance=()=>Number(set().kpi.relance)||3;
 const stuck=e=>!closed(e)&&!waitAcq(e)&&days(Date.now()-lastAt(e))>relance();
 const waitAcq=e=>!closed(e)&&e.step===N-1;
@@ -226,7 +231,7 @@ function render(fromData){
  const sb=$('#snd');if(sb)sb.onclick=()=>{S.sound=!S.sound;try{localStorage.setItem('sound',S.sound?'1':'0')}catch(_){}if(S.sound){unlockAudio();beep()}render(true)};
 
  const n=todo().length,na=S.exps.filter(waitAcq).length; document.title=(n+na?'('+(n+na)+') ':'')+'CELIA';
- $('#nav').innerHTML=VIEWS.filter(allowed).map(x=>`<a href="#${x[0]}" class="${x[0]===v?'on':''}">${x[1]}${x[0]==='a-traiter'&&n?`<span class="badge">${n}</span>`:''}${x[0]==='acquisitions'&&na?`<span class="badge" style="background:var(--lime);color:#1B5E20">${na}</span>`:''}</a>`).join('');
+ $('#nav').innerHTML=VIEWS.filter(allowed).sort((a,b)=>techOnly()?TECH_VIEWS.indexOf(a[0])-TECH_VIEWS.indexOf(b[0]):0).map(x=>`<a href="#${x[0]}" class="${x[0]===v?'on':''}">${viewLabel(x)}${x[0]==='a-traiter'&&n?`<span class="badge">${n}</span>`:''}${x[0]==='acquisitions'&&na?`<span class="badge" style="background:var(--lime);color:#1B5E20">${na}</span>`:''}</a>`).join('');
  if(fromData&&(v==='nouvelle'||v==='parametres'))return;
  ({acquisitions:vAcq,'a-traiter':vTodo,suivi:vSuivi,nouvelle:vNew,indicateurs:vKpi,equipements:vEq,parametres:vSet})[v]();
 }
@@ -258,9 +263,9 @@ function vAcq(){const list=S.exps.filter(waitAcq).sort((a,b)=>lastAt(a)-lastAt(b
  :'<div class="empty">Les expressions récupérées par la gestion apparaîtront ici jusqu’à leur livraison.</div>'}`}
 /* ---------- Suivi ---------- */
 function filtered(){const f=S.filters,q=f.q.trim().toLowerCase();
- return S.exps.filter(e=>(!q||[e.num,e.designation,e.fournisseur,e.proforma,e.code].join(' ').toLowerCase().includes(q))&&(!f.svc||e.serviceId===f.svc)&&(!f.st||(e.statut||'En cours')===f.st)&&(!f.chez||(f.chez==='retard'?stuck(e):chez(e)===f.chez))).sort((a,b)=>(b.created||0)-(a.created||0))}
+ return S.exps.filter(e=>(!techOnly()||mine(e))&&(!q||[e.num,e.designation,e.fournisseur,e.proforma,e.code].join(' ').toLowerCase().includes(q))&&(!f.svc||e.serviceId===f.svc)&&(!f.st||(e.statut||'En cours')===f.st)&&(!f.chez||(f.chez==='retard'?stuck(e):chez(e)===f.chez))).sort((a,b)=>(b.created||0)-(a.created||0))}
 function vSuivi(){const f=S.filters,s=set();
- $('#main').innerHTML=`<h2>Suivi de toutes les expressions</h2><p class="lead">Chaque service voit où en est chaque expression et qui l’a traitée.</p>
+ $('#main').innerHTML=techOnly()?`<h2>Mes transmissions</h2><p class="lead">Les expressions que vous avez transmises, et où elles en sont dans le circuit.</p>`:`<h2>Suivi de toutes les expressions</h2><p class="lead">Chaque service voit où en est chaque expression et qui l’a traitée.</p>`;$('#main').innerHTML+=`
  <div class="bar"><label class="grow">Rechercher<input id="fq" value="${esc(f.q)}" placeholder="N°, désignation, fournisseur, proforma, code"></label>
  <label>Service<select id="fs"><option value="">Tous</option>${s.services.map(x=>`<option value="${esc(x.id)}" ${f.svc===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
  <label>Chez<select id="fc"><option value="">Tous</option>${['Gestion','Comptabilité','DAF','Clôturée','Rejetée'].map(x=>`<option ${f.chez===x?'selected':''}>${x}</option>`).join('')}<option value="retard" ${f.chez==='retard'?'selected':''}>En retard (plus de ${relance()} j)</option></select></label>
@@ -336,7 +341,7 @@ async function bump(key,count){return window.CELIA_bump(key,count)}
 async function createExps(list,src,extra={}){
  const y=new Date().getFullYear();let n=null;try{n=await bump('exp'+y,list.length)}catch(err){if(!err?.offline)throw err}const now=Date.now();
  for(const x of list){const id=uidGen();let num,pend;if(n==null){num=`EB-${y}-ATT${uidGen().slice(-5).toUpperCase()}`;pend=[{tok:num,key:'exp'+y,pre:`EB-${y}-`,suf:'',digits:4}]}else{n++;num=`EB-${y}-${String(n).padStart(4,'0')}`}
-  const e={...x,...extra,circuit:2,...(testUser()?{test:true}:{}),...(pend?{pend}:{}),num,step:1,statut:'En cours',created:now,source:src||'',history:[{step:1,by:actor(),at:now,comment:src?'Importée depuis '+src:''}]};
+  const e={...x,...extra,circuit:2,...(testUser()?{test:true}:{}),...(pend?{pend}:{}),num,step:1,statut:'En cours',created:now,source:src||'',history:[{step:1,by:actor(),at:now,comment:(techOnly()?'Transmise par le service technique. ':'')+(src?'Importée depuis '+src:'')}]};
   await S.db.doc('expressions/'+id).set(e)}
 }
 async function importPdf(file){
@@ -573,7 +578,7 @@ function vSet(){const s=set();const c=s.code,L=s.label;
  <label class="chip" style="margin-top:12px"><input type="checkbox" id="sod" ${s.sod!==false?'checked':''}> Séparation des tâches : une personne ne valide pas deux étapes d’une même expression</label>
  <div style="margin-top:12px"><button class="btn" id="usave">Enregistrer les rôles</button></div>
  ${(()=>{const cnt=r=>people.filter(p=>(s.users?.[p]?.roles||[]).includes(r)).length;const low=['gestion','compta','daf'].filter(r=>cnt(r)<2);return low.length?`<p class="note" style="color:var(--amber)">Conseil : prévoyez au moins deux personnes pour ${low.map(r=>ROLES[r]).join(', ')}, pour couvrir les absences.</p>`:''})()}
- <form class="card form" id="fnu" style="margin-top:16px;max-width:none"><b>Ajouter un utilisateur</b><p class="note">Le compte est créé tout de suite, sans e-mail. Transmettez l’adresse et le mot de passe provisoire à la personne : elle devra le changer à sa première connexion.</p>${S.nuMsg?`<div class="card" style="border-color:var(--green);margin:8px 0">${S.nuMsg}</div>`:''}<div class="grid2"><label>Nom et prénom<input name="name" required></label><label>Adresse e-mail<input name="email" type="email" required></label><label>Mot de passe provisoire<input name="pw" id="nupw" required minlength="8" autocomplete="off"></label><label>Service<select name="svc"><option value="">—</option>${s.services.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label></div><div class="chips">${['gestion','compta','daf','demandeur','admin'].map(r=>`<label class="chip"><input type="checkbox" name="r" value="${r}"> ${ROLES[r]}</label>`).join('')}</div><div><button class="btn pri" id="nubtn">Créer le compte</button></div></form>
+ <form class="card form" id="fnu" style="margin-top:16px;max-width:none"><b>Ajouter un utilisateur</b><p class="note">Le compte est créé tout de suite, sans e-mail. Transmettez l’adresse et le mot de passe provisoire à la personne : elle devra le changer à sa première connexion.</p>${S.nuMsg?`<div class="card" style="border-color:var(--green);margin:8px 0">${S.nuMsg}</div>`:''}<div class="grid2"><label>Nom et prénom<input name="name" required></label><label>Adresse e-mail<input name="email" type="email" required></label><label>Mot de passe provisoire<input name="pw" id="nupw" required minlength="8" autocomplete="off"></label><label>Service<select name="svc"><option value="">—</option>${s.services.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label></div><div class="chips">${['gestion','compta','daf','demandeur','technique','admin'].map(r=>`<label class="chip"><input type="checkbox" name="r" value="${r}"> ${ROLES[r]}</label>`).join('')}</div><div><button class="btn pri" id="nubtn">Créer le compte</button></div></form>
  <form class="card form" id="frp" style="margin-top:12px;max-width:none"><b>Mot de passe oublié par un collègue</b><p class="note">Choisissez la personne : un nouveau mot de passe provisoire est créé, à lui transmettre. Elle devra le changer à sa prochaine connexion.</p><div class="grid2"><label>Personne<select name="who" required><option value="">—</option>${people.filter(p=>p!==S.uid).map(p=>`<option value="${esc(p)}">${esc(nm(p))}</option>`).join('')}</select></label><div style="align-self:end"><button class="btn" id="rpbtn">Créer un nouveau mot de passe</button></div></div></form></div>
  <div class="sec"><h2>Sauvegarde</h2><p class="note">Téléchargez régulièrement toutes les données (expressions, historique, services, réglages, compteurs) dans un fichier à garder en lieu sûr. Les PDF joints ne sont pas inclus.</p><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn pri" id="bkdl">Télécharger une sauvegarde</button><label class="btn" style="cursor:pointer">Restaurer une sauvegarde<input type="file" id="bkup" accept="application/json,.json" style="display:none"></label></div><div class="note" id="bkmsg" style="margin-top:8px"></div></div>
  <div class="sec"><h2>Remise à zéro</h2><div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn bad" id="reset">Repartir à zéro (jour du lancement)</button><span class="note">Efface toutes les expressions et remet les numéros à 1. Les services, rôles et réglages sont conservés.</span></div></div>

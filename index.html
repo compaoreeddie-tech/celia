@@ -32,7 +32,7 @@ label>input,label>select,label>textarea{margin-top:4px}
 .btn.bad{color:var(--coralInk);border-color:color-mix(in srgb,var(--coral) 50%,transparent)}
 .btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-header{background:var(--green);color:#fff;padding:18px max(4vw,16px) 0}
+header{background:var(--green);color:#fff;padding:18px max(4vw,16px) 0;position:sticky;top:0;z-index:15;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .top{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
 .top h1{font-size:clamp(24px,3.2vw,34px)}
 .who{font-size:14px;color:var(--lime);text-align:right}
@@ -112,7 +112,7 @@ tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}
 <body>
 <header>
   <div class="top">
-    <div><h1>CELIA</h1><div class="note" style="margin:0">Suivi des expressions de besoin</div></div>
+    <div><h1>CELIA</h1><div style="margin:0;font-size:13px;color:rgba(255,255,255,.85)">Suivi des expressions de besoin</div></div>
     <div class="who" id="who">Connexion…</div>
   </div>
   <nav id="nav"></nav>

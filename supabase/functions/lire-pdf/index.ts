@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
     headers: { Authorization: req.headers.get("Authorization") || "", apikey: Deno.env.get("SUPABASE_ANON_KEY") || "" },
   });
   if (!who.ok) return json({ error: "Connexion requise" }, 401);
-  const key = Deno.env.get("GEMINI_API_KEY");
+  const key = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("Gemini_Api");
   if (!key) return json({ error: "Clé Gemini absente : ajoutez le secret GEMINI_API_KEY dans Supabase." }, 500);
   const model = Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
 

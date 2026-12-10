@@ -16,6 +16,7 @@
       const { data } = await sb.from('profiles').select('*').eq('id', s.user.id).maybeSingle();
       profile = data || { id: s.user.id, full_name: s.user.email, is_admin: false };
       hideGate(); addLogout(); resolve();
+      if (s.user.user_metadata?.must_change) askNewPassword('Première connexion : choisissez votre propre mot de passe.');
     };
     sb.auth.getSession().then(({ data }) => data.session ? done(data.session) : showLogin());
     sb.auth.onAuthStateChange((ev, s) => {
@@ -51,7 +52,7 @@
   function showLogin(note = '') {
     const g = showGate(`<form id="cg">${field('email', 'Adresse e-mail', 'email', 'required autocomplete="email"')}
       ${field('pw', 'Mot de passe', 'password', 'required autocomplete="current-password"')}${btn('Se connecter')}<div id="cgm">${note}</div></form>
-      <div style="display:flex;justify-content:space-between;margin-top:14px">${link('Créer un compte', 'signup')}${link('Mot de passe oublié ?', 'reset')}</div>`);
+      <p style="margin:14px 0 0;font-size:13px;color:#555">Pas encore de compte, ou mot de passe oublié ? Demandez-le à l’administrateur de CELIA.</p>`);
     g.querySelector('#cg').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target);
       const { error } = await sb.auth.signInWithPassword({ email: f.get('email'), password: f.get('pw') });
@@ -82,11 +83,11 @@
     };
     wireLinks(g);
   }
-  function askNewPassword() {
-    const g = showGate(`<form id="cg">${field('pw', 'Nouveau mot de passe', 'password', 'required minlength="8" autocomplete="new-password"')}${btn('Enregistrer')}<div id="cgm"></div></form>`);
+  function askNewPassword(note = '') {
+    const g = showGate(`${note ? `<p style="margin:0 0 6px;font-size:14px">${esc(note)}</p>` : ''}<form id="cg">${field('pw', 'Nouveau mot de passe', 'password', 'required minlength="8" autocomplete="new-password"')}${btn('Enregistrer')}<div id="cgm"></div></form>`);
     g.querySelector('#cg').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target);
-      const { error } = await sb.auth.updateUser({ password: f.get('pw') });
+      const { error } = await sb.auth.updateUser({ password: f.get('pw'), data: { must_change: false } });
       if (error) g.querySelector('#cgm').innerHTML = msg(error.message); else hideGate();
     };
   }

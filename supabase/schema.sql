@@ -148,3 +148,30 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.rapport_equipement(text) from public;
 grant execute on function public.rapport_equipement(text) to anon, authenticated;
+
+-- 8. QR public : fiche courte pour les visiteurs non connectés (pas d'historique, ni n°, ni dates internes)
+create or replace function public.rapport_equipement(p_id text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'designation', d.data->>'designation', 'code', d.data->>'code',
+    'serviceId', d.data->>'serviceId', 'destServiceId', d.data->>'destServiceId', 'lieu', d.data->>'lieu',
+    'acquiredAt', d.data->>'acquiredAt', 'statut', d.data->>'statut',
+    'history', case when auth.uid() is null then '[]'::jsonb else
+       (select coalesce(jsonb_agg(jsonb_build_object('step', h->'step', 'at', h->'at', 'kind', h->'kind')), '[]'::jsonb)
+        from jsonb_array_elements(case when jsonb_typeof(d.data->'history') = 'array' then d.data->'history' else '[]'::jsonb end) h) end,
+    'num', case when auth.uid() is null then null else d.data->>'num' end,
+    'dateReception', case when auth.uid() is null then null else d.data->>'dateReception' end,
+    'dafSignedAt', case when auth.uid() is null then null else d.data->>'dafSignedAt' end,
+    'services', (select coalesce(jsonb_object_agg(x.id, x.name), '{}'::jsonb) from (
+                   select s->>'id' id, s->>'name' name
+                   from public.docs c, jsonb_array_elements(case when jsonb_typeof(c.data->'services') = 'array' then c.data->'services' else '[]'::jsonb end) s
+                   where c.coll = 'config' and c.id = 'settings'
+                   union all
+                   select v.id, v.data->>'name' from public.docs v where v.coll = 'services'
+                 ) x where x.id is not null and x.name is not null),
+    'org', (select c.data->'label'->>'org' from public.docs c where c.coll = 'config' and c.id = 'settings'))
+  from public.docs d
+  where d.coll = 'expressions' and d.id = p_id and coalesce(d.data->>'code', '') <> '';
+$$;
+revoke execute on function public.rapport_equipement(text) from public;
+grant execute on function public.rapport_equipement(text) to anon, authenticated;

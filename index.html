@@ -108,6 +108,16 @@ html{overflow-x:clip}
 .scroll{overflow-x:auto}
 @media(max-width:700px){.ex{grid-template-columns:1fr}.acts{justify-content:flex-start}.row{grid-template-columns:110px minmax(0,1fr) 56px}.kv{grid-template-columns:1fr}.kv dt{margin-top:6px}.who{text-align:left}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+#rapport{position:fixed;inset:0;z-index:10000;overflow:auto;background:var(--soft);padding:24px 14px 40px;font-family:Inter,system-ui,sans-serif;color:var(--ink)}
+#rapport .rp{max-width:640px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+#rapport .rph{background:var(--green);color:#fff;padding:18px 22px}#rapport .rph small{display:block;opacity:.85;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+#rapport .rph h1{font:700 26px/1.2 "Inter Tight",Inter,sans-serif;margin:6px 0 0;overflow-wrap:anywhere}
+#rapport .rpb{padding:20px 22px}#rapport .rpb p{font-size:17px;line-height:1.6;margin:0 0 14px}
+#rapport .rpb b{color:var(--green2)}#rapport .nw{white-space:nowrap}#rapport .rploc{background:var(--lime);color:#1B5E20;border-radius:12px;padding:14px 16px;font-size:17px;line-height:1.5;margin:4px 0 18px}
+#rapport .rptl{list-style:none;margin:0 0 18px;padding:0;border-top:1px solid var(--line)}#rapport .rptl li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}#rapport .rptl li span:last-child{color:var(--mute);white-space:nowrap}
+#rapport .rpc{text-align:center;border-top:2px dashed var(--line);padding:22px 16px 26px}#rapport .rpc small{display:block;color:var(--mute);font-size:13px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+#rapport .rpcode{font:800 clamp(28px,8vw,46px)/1.15 "Inter Tight",Inter,sans-serif;letter-spacing:.02em;color:var(--ink);overflow-wrap:anywhere}
+#rapport .rpa{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:640px;margin:16px auto 0}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -218,7 +228,7 @@ const TECH_VIEWS=['nouvelle','suivi','equipements'];
 const viewLabel=x=>techOnly()?({nouvelle:'Transmettre un fichier',suivi:'Mes transmissions'})[x[0]]||x[1]:x[1];
 const allowed=v=>(!techOnly()||TECH_VIEWS.includes(v[0]))&&(!v[2]||(v[2]==='admin'?has('admin'):[].concat(v[2]).some(is)));
 const mine=e=>(e.history||[])[0]?.by===S.uid;
-function view(){const h=location.hash.slice(1);if(h.startsWith('fiche-'))return 'suivi';return VIEWS.find(v=>v[0]===h&&allowed(v))?.[0]||(techOnly()?'nouvelle':'a-traiter')}
+function view(){const h=location.hash.slice(1);if(h.startsWith('fiche-'))return 'suivi';if(h.startsWith('rapport-'))return techOnly()?'equipements':'a-traiter';return VIEWS.find(v=>v[0]===h&&allowed(v))?.[0]||(techOnly()?'nouvelle':'a-traiter')}
 const relance=()=>Number(set().kpi.relance)||3;
 const stuck=e=>!closed(e)&&!waitAcq(e)&&days(Date.now()-lastAt(e))>relance();
 const waitAcq=e=>!closed(e)&&e.step===N-1;
@@ -235,7 +245,40 @@ function render(fromData){
  if(fromData&&(v==='nouvelle'||v==='parametres'))return;
  ({acquisitions:vAcq,'a-traiter':vTodo,suivi:vSuivi,nouvelle:vNew,indicateurs:vKpi,equipements:vEq,parametres:vSet})[v]();
 }
-function ficheHash(){const h=location.hash.slice(1);if(h.startsWith('fiche-')&&S.ready){const id=h.slice(6);if(S.exps.some(e=>e.id===id))openEx(id);else toast('Fiche introuvable ou non accessible')}}
+/* ---------- Rapport d'équipement (page ouverte par le QR de l'étiquette) ---------- */
+const longD=v=>{if(!v)return '';const d=typeof v==='number'?new Date(v):new Date(String(v).slice(0,10)+'T12:00:00');return isNaN(d)?esc(v):'<span class="nw">'+d.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'</span>'};
+async function reportData(id){let r=null,net=true;
+ try{if(window.SB){const {data,error}=await window.SB.rpc('rapport_equipement',{p_id:id});if(error)net=!/fetch|network|load failed/i.test(error.message||'');else r=data}}catch(_){net=false}
+ const e=S.ready&&S.exps.find(x=>x.id===id);
+ if(e&&e.code){const sv={};set().services.forEach(v=>sv[v.id]=v.name);r={...(r||{}),num:e.num,designation:e.designation,code:e.code,serviceId:e.serviceId,destServiceId:e.destServiceId,lieu:e.lieu,dateReception:e.dateReception,dafSignedAt:e.dafSignedAt,acquiredAt:e.acquiredAt,statut:e.statut,history:e.history||[],services:{...(r?.services||{}),...sv},org:set().label.org||r?.org||'',names:true}}
+ return r||(net?null:{offline:true})}
+async function showReport(id,quiet){const box=()=>{let b=$('#rapport');if(!b){b=document.createElement('div');b.id='rapport';document.body.appendChild(b)}return b};
+ if(!quiet)box().innerHTML='<div class="rp"><div class="rpb"><p>Chargement du rapport…</p></div></div>';
+ const r=await reportData(id);
+ if(!r||!r.code){if(quiet)return;box().innerHTML=`<div class="rp"><div class="rph"><small>CELIA</small><h1>Équipement introuvable</h1></div><div class="rpb"><p>${r?.offline?'Pas de connexion Internet : le rapport s’affichera quand le réseau reviendra.':'Ce code QR ne correspond à aucun équipement enregistré.'}</p></div></div><div class="rpa"><button class="btn pri" data-rpclose>Ouvrir CELIA</button></div>`;return}
+ const sv=k=>r.services?.[k]||'—',hist=(r.history||[]).slice().sort((a,b)=>a.at-b.at);
+ const last=n=>hist.filter(h=>h.step===n&&h.kind!=='reject'&&h.kind!=='edit').pop();
+ const by=h=>r.names&&h?.by&&S.names[h.by]?` par <b>${esc(nm(h.by))}</b>`:'';
+ const s1=last(1),s2=last(2),s3=last(3),s4=last(4),s5=last(5),s6=last(6);
+ const chain=[s2&&`validée par la gestion et transmise à la comptabilité le <b>${longD(s2.at)}</b>${by(s2)}`,s3&&`envoyée à la DAF le <b>${longD(s3.at)}</b>${by(s3)}`,(r.dafSignedAt||s4)&&`validée par la DAF (bon pour accord) le <b>${longD(r.dafSignedAt||s4.at)}</b>`,s5&&`récupérée par la gestion le <b>${longD(s5.at)}</b>${by(s5)}`].filter(Boolean);
+ const list=chain.length>1?chain.slice(0,-1).join(', ')+', puis '+chain[chain.length-1]:chain[0];
+ const tl=[['Initiée par le service '+sv(r.serviceId),s1?.at],['Reçue par la gestion',r.dateReception||s1?.at],['Transmise à la comptabilité',s2?.at],['Envoyée à la DAF',s3?.at],['Validée par la DAF',r.dafSignedAt||s4?.at],['Récupérée par la gestion',s5?.at],['Acquisition',r.acquiredAt||s6?.at]].filter(x=>x[1]);
+ const loc=sv(r.destServiceId||r.serviceId)+(r.lieu?', '+r.lieu:'');
+ box().innerHTML=`<article class="rp" aria-label="Rapport de l’équipement"><div class="rph"><small>${esc(r.org||'CELIA')} · Fiche équipement</small><h1>${esc(r.designation||'Équipement')}</h1></div><div class="rpb">
+ <p>Cette expression de besoin <b class="nw">n° ${esc(r.num||'—')}</b> a été initiée par le service <b>${esc(sv(r.serviceId))}</b>${r.dateReception||s1?` et reçue par la gestion le <b>${longD(r.dateReception||s1.at)}</b>${by(s1)}`:''}.</p>
+ ${list?`<p>Elle a ensuite été ${list}.</p>`:''}
+ <p>Finalement, l’acquisition s’est faite le <b>${longD(r.acquiredAt||s6?.at)||'—'}</b>${by(s6)}.</p>
+ <div class="rploc">Aujourd’hui, cet équipement se trouve au service <b style="color:inherit">${esc(loc)}</b>.</div>
+ <ol class="rptl">${tl.map(x=>`<li><span>${esc(x[0])}</span><span>${longD(x[1])}</span></li>`).join('')}</ol></div>
+ <div class="rpc"><small>Code équipement</small><div class="rpcode">${codeBreaks(r.code)}</div></div></article>
+ <div class="rpa">${S.ready&&S.exps.some(x=>x.id===id)?`<button class="btn pri" data-rpopen="${esc(id)}">Ouvrir la fiche complète</button>`:''}${S.ready?'<button class="btn" data-rpclose>Fermer</button>':`<button class="btn pri" data-rplogin="${esc(id)}">Se connecter pour voir tout l’historique</button>`}</div>${S.ready?'':'<p class="note" style="text-align:center;max-width:640px;margin:12px auto 0">Vous pouvez lire cette page sans compte. Les noms des personnes et l’historique complet sont réservés aux utilisateurs connectés.</p>'}`}
+function reportHash(){const h=location.hash.slice(1);if(h.startsWith('rapport-'))showReport(h.slice(8));else if(h.startsWith('fiche-')&&!S.ready)showReport(h.slice(6),true)}
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-rpclose],[data-rpopen],[data-rplogin]');if(!t)return;$('#rapport')?.remove();
+ if(t.hasAttribute('data-rplogin')){S.rpAfterLogin=t.dataset.rplogin;return}
+ if(t.hasAttribute('data-rpopen')){const id=t.dataset.rpopen;if(location.hash==='#fiche-'+id){if(S.ready)openEx(id)}else location.hash='#fiche-'+id}else if(location.hash.startsWith('#rapport-'))history.replaceState(null,'',location.pathname+location.search)});
+addEventListener('hashchange',()=>{if(location.hash.startsWith('#rapport-'))reportHash()});
+reportHash();
+function ficheHash(){const h=location.hash.slice(1);if(S.rpAfterLogin){const id=S.rpAfterLogin;S.rpAfterLogin=null;showReport(id);return}if(h.startsWith('rapport-')&&$('#rapport'))showReport(h.slice(8),true);if(h.startsWith('fiche-')&&S.ready){const id=h.slice(6);if(S.exps.some(e=>e.id===id))openEx(id);else toast('Fiche introuvable ou non accessible')}}
 addEventListener('hashchange',()=>{if(S.ready){render();ficheHash()}});
 
 /* ---------- À traiter ---------- */
@@ -434,7 +477,7 @@ function askClose(e){const s=set();const isEq=e.nature===NATURES[0];const sv=svc
  const f=$('#fcl');const upd=()=>{const fd=new FormData(f);$('#dacq').style.display=fd.get('st')==='Acquis'?'':'none';if(!isEq)return;$('#eqz').style.display=fd.get('st')==='Acquis'?'':'none';$('#prev').textContent=codeParts(s.code,sv,fd.get('lieu'),'?').join(s.code.sep)};upd();f.oninput=upd;
  f.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(f);const stt=fd.get('st');const da=fd.get('da')||today();const bl=String(fd.get('bl')||'').trim();if(stt==='Acquis'&&!bl){toast('Saisissez le n° du bordereau de livraison');f.bl.focus();return}
   const extra={statut:stt,closedAt:Date.now(),...(stt==='Acquis'?{acquiredAt:da,bl}:{})};
-  if(isEq&&stt==='Acquis'){extra.lieu=String(fd.get('lieu')||'');extra.code=await nextCode(sv,extra.lieu);extra.destServiceId=e.serviceId;if(S.codePend){extra.pend=[S.codePend];S.codePend=null}}
+  if(isEq&&stt==='Acquis'){extra.lieu=String(fd.get('lieu')||'');extra.code=await nextCode(sv,extra.lieu,e.id);extra.destServiceId=e.serviceId;if(S.codePend){extra.pend=[S.codePend];S.codePend=null}}
   const cm=(stt==='Acquis'?'Marquée Acquis, livrée le '+fmtD(da)+', bordereau de livraison n° '+bl:'Marquée Non acquis')+(extra.code?'. Code attribué : '+extra.code:'')+(fd.get('c')?'. '+String(fd.get('c')).trim():'');
   if(await advance(e.id,extra,cm)){closeLayer();toast(extra.pend?'Acquis. Le code équipement définitif sera attribué au retour du réseau.':extra.code?'Acquis. Code attribué : '+extra.code:'Statut enregistré : '+stt)}}}
 function askReopen(id){const e=S.exps.find(x=>x.id===id);
@@ -480,14 +523,15 @@ const abbrOk=a=>(String(a||'').match(/[A-Z]/g)||[]).length>=3;
 const ABBR_MSG='L’abréviation doit contenir au moins 3 lettres, la plus parlante possible (ex. LAB pour Laboratoire, PHA pour Pharmacie).';
 const clip=v=>String(v||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Z0-9]/g,'');
 function codeParts(c,sv,lieu,num){const y=new Date().getFullYear();return c.blocks.filter(b=>b.on).map(b=>b.k==='PREFIX'?clip(c.prefix):b.k==='SERVICE'?clip(sv?.abbr||'SVC'):b.k==='LIEU'?clip(lieu):b.k==='ANNEE'?String(y):num==='?'?'#'.repeat(c.digits):String(num).padStart(c.digits,'0')).filter(Boolean)}
-async function nextCode(sv,lieu){const c=set().code;const key='eq:'+(c.global?'global':codeParts(c,sv,lieu,'?').filter(p=>!p.startsWith('#')).join(c.sep));
- try{const n=(await bump(key,1))+1;return codeParts(c,sv,lieu,n).join(c.sep)}catch(err){if(!err?.offline)throw err}
+async function codeTaken(code,id){if(S.exps.some(x=>x.id!==id&&x.code===code))return true;return window.CELIA_codeTaken?await window.CELIA_codeTaken(code,id):false}
+async function nextCode(sv,lieu,id){const c=set().code;const key='eq:'+(c.global?'global':codeParts(c,sv,lieu,'?').filter(p=>!p.startsWith('#')).join(c.sep));
+ try{for(let i=0;i<50;i++){const n=(await bump(key,1))+1;const code=codeParts(c,sv,lieu,n).join(c.sep);if(!(await codeTaken(code,id)))return code}throw new Error('Aucun code équipement libre trouvé. Vérifiez le format du code dans Paramètres.')}catch(err){if(!err?.offline)throw err}
  const parts=codeParts(c,sv,lieu,'?'),i=parts.findIndex(p=>/^#+$/.test(p)),tok='ATT'+uidGen().slice(-5).toUpperCase();
  const pre=parts.slice(0,i).map(p=>p+c.sep).join(''),suf=parts.slice(i+1).map(p=>c.sep+p).join('');
  S.codePend={tok:pre+tok+suf,key,pre,suf,digits:c.digits};return pre+tok+suf}
 function qrSvg(t){if(typeof qrcode==='undefined')return '<span class="note">QR indisponible</span>';const q=qrcode(0,'M');q.addData(unescape(encodeURIComponent(t)));q.make();const n=q.getModuleCount();let p='';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))p+=`M${c} ${r}h1v1h-1z`;return `<svg viewBox="-2 -2 ${n+4} ${n+4}" aria-hidden="true"><rect x="-2" y="-2" width="${n+4}" height="${n+4}" fill="#fff"/><path d="${p}" fill="#000"/></svg>`}
 const APP_URL=location.origin+location.pathname;
-const qrText=e=>APP_URL+'#fiche-'+e.id;
+const qrText=e=>APP_URL+'#rapport-'+e.id;
 const qrTextOld=e=>[e.code,e.designation,'Service : '+svcName(e.destServiceId||e.serviceId),e.lieu?'Lieu : '+e.lieu:'','Acquis le '+fmtD(e.acquiredAt),'Expression '+e.num].filter(Boolean).join('\n');
 const codeBreaks=c=>esc(c).replace(/([_\-./:])/g,'$1<wbr>');
 function codeLines(doc,code,tw,max){const parts=String(code||'').split(/(?<=[_\-./: ])/);const out=[];let cur='';
@@ -652,7 +696,7 @@ function vSet(){const s=set();const c=s.code,L=s.label;
  function confirmNum(){toast('Le numéro doit rester dans le code pour qu’il soit unique.');return false}
  /* label */
  const lp=()=>{const o={org:$('#lorg').value,showDesig:$('#ld').checked,showService:$('#ls').checked,showDate:$('#lt').checked};const code=codeParts(cc,ex,'SALLE2',42).join(cc.sep);
-  $('#lprev').innerHTML=qrSvg(APP_URL+'#fiche-exemple')+`<div style="font-size:12px;line-height:1.35;flex:1;min-width:0;overflow-wrap:anywhere">${o.org?`<div>${esc(o.org)}</div>`:''}<div style="font-weight:700;font-size:15px">${codeBreaks(code)}</div>${o.showDesig?'<div>Ordinateur portable</div>':''}${o.showService?`<div>${esc(s.services[0]?.name||'Service')}</div>`:''}${o.showDate?`<div>Acquis le ${fmtD(today())}</div>`:''}</div>`;return o};lp();
+  $('#lprev').innerHTML=qrSvg(APP_URL+'#rapport-exemple')+`<div style="font-size:12px;line-height:1.35;flex:1;min-width:0;overflow-wrap:anywhere">${o.org?`<div>${esc(o.org)}</div>`:''}<div style="font-weight:700;font-size:15px">${codeBreaks(code)}</div>${o.showDesig?'<div>Ordinateur portable</div>':''}${o.showService?`<div>${esc(s.services[0]?.name||'Service')}</div>`:''}${o.showDate?`<div>Acquis le ${fmtD(today())}</div>`:''}</div>`;return o};lp();
  ['#lorg','#ld','#ls','#lt'].forEach(i=>$(i).oninput=$(i).onchange=lp);
  $('#lsave').onclick=()=>saveSet({label:{...lp(),format:$('#lfmt').value}});
  $('#ksave').onclick=()=>saveSet({kpi:{valid:[...document.querySelectorAll('[data-kv]')].filter(x=>x.checked).map(x=>x.dataset.kv),objectif:Number($('#kobj').value)||0,relance:Math.max(1,Number($('#krel').value)||3)}});

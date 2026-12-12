@@ -357,7 +357,7 @@ function vSuivi(){const f=S.filters,s=set();
  if($('#csv'))$('#csv').onclick=()=>{const l=filtered();const head=['N°','Date réception','Désignation','Nature','Service','Montant FCFA','Fournisseur','N° proforma','Date transmission compta','Signature DAF','Date acquisition','N° bordereau de livraison','Chez','Étape','Statut','Code équipement'];
   const tr=e=>(e.history||[]).find(h=>h.step===2)?.at;
   const rows=l.map(e=>[e.num,e.dateReception,e.designation,e.nature,svcName(e.serviceId),e.montant,e.fournisseur,e.proforma,tr(e)?fmtT(tr(e)):'',e.dafSignedAt||'',e.acquiredAt||'',e.bl||'',chez(e),e.step+'/'+N,e.statut||'En cours',e.code||'']);
-  const csv='﻿'+[head,...rows].map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+  const csv='\ufeff'+[head,...rows].map(r=>r.map(c=>{let t=String(c??'');if(typeof c==='string'&&/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'}).join(';')).join('\r\n');
   save('suivi-expressions-'+today()+'.csv',new Blob([csv],{type:'text/csv'}))};
 }
 
@@ -373,7 +373,7 @@ function fieldsHTML(x,i){const s=set();const p=i==null?'':`data-i="${i}" `;const
  <label>Urgence<select ${p}name="urgence">${URG.map(n=>`<option ${(x.urgence||'Normale')===n?'selected':''}>${n}</option>`).join('')}</select></label>`}
 function vNew(){
  const imp=S.imp;
- let h=`<h2>Nouvelle expression de besoin</h2><p class="lead">${demOnly()?'Saisissez votre besoin : il part directement à la gestion. Vous pourrez le modifier tant qu’il n’est pas parti à la DAF.':'Importez un PDF qui contient une ou plusieurs expressions, ou saisissez-en une à la main.'}</p>
+ let h=`<h2>Nouvelle expression de besoin</h2><p class="lead">${demOnly()?'Saisissez votre besoin : il part directement à la gestion. Vous pourrez le modifier tant qu’il n’est pas parti à la DAF.'+(myService()?'':' <b>Votre compte n’a pas encore de service : demandez à l’administrateur de vous en attribuer un (Paramètres, Utilisateurs).</b>'):'Importez un PDF qui contient une ou plusieurs expressions, ou saisissez-en une à la main.'}</p>
  <div class="drop" id="drop" tabindex="0" role="button"><b>Déposer un PDF ici</b> ou cliquer pour choisir un fichier<br><span class="note">Les champs sont préremplis automatiquement. Vous relisez avant d’enregistrer.</span><input type="file" id="pdf" accept="application/pdf" hidden></div>`;
  if(imp?.busy)h+=`<div class="card" style="margin-top:14px"><span class="spin"></span> ${esc(imp.busy)}</div>`;
  if(imp?.error)h+=`<div class="card" style="margin-top:14px;border-color:var(--coral)">${esc(imp.error)}</div>`;
@@ -539,7 +539,7 @@ async function markInformed(id){try{const cur=await freshEx(id);if(!cur)return;c
 async function askInform(id){const e=S.exps.find(x=>x.id===id);if(!e)return;const sv=svc(e.serviceId);
  const st=nextStep(e);const etat=closed(e)?(e.statut||'Clôturée'):(st?`en cours, prochaine étape : ${st.label} (${who(st)})`:'en cours');
  const txt=`Bonjour${sv?.chef?' '+sv.chef:''},\n\nDe la part de la gestion : votre demande ${e.num} « ${e.designation||''} » est ${etat}.\n\nSuivre dans CELIA : ${APP_URL}#fiche-${e.id}\n\nMerci.`;
- const num=String(sv?.whatsapp||'').replace(/[^0-9]/g,'');
+ let num=String(sv?.whatsapp||'').replace(/[^0-9]/g,'').replace(/^00/,'');if(num.length===8)num='226'+num;
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><div class="modal form" role="dialog" aria-label="Informer le service"><h2 style="font-size:22px">Informer le service demandeur</h2>
  <p class="note">${sv?`Service : <b>${esc(sv.name)}</b>${sv.chef?` · chef : <b>${esc(sv.chef)}</b>`:''}${num?'':'<br>Aucun numéro WhatsApp enregistré pour ce service : ajoutez-le dans Paramètres, Services. Le message s’ouvre quand même, vous choisirez la personne.'}`:'Cette expression n’a pas de service enregistré.'}</p>
  <textarea rows="7" readonly style="width:100%">${esc(txt)}</textarea>
@@ -668,7 +668,7 @@ async function exportSuivi(L,k){
  if(window.XLSX){const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet([head,...rows]);ws['!cols']=head.map((x,i)=>({wch:i===2?40:Math.max(12,Math.min(28,x.length+2))}));ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length,c:head.length-1}})};ws['!freeze']={xSplit:1,ySplit:1};
   const ws2=XLSX.utils.aoa_to_sheet(syn);ws2['!cols']=[{wch:30},{wch:22},{wch:12},{wch:12},{wch:10},{wch:16}];XLSX.utils.book_append_sheet(wb,ws2,'Synthèse');XLSX.utils.book_append_sheet(wb,ws,'Suivi détaillé');
   const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});await save(name+'.xlsx',new Blob([buf]));return}
- const csv='\ufeff'+[head,...rows].map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');await save(name+'.csv',new Blob([csv]))}
+ const csv='\ufeff'+[head,...rows].map(r=>r.map(c=>{let t=String(c??'');if(typeof c==='string'&&/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'}).join(';')).join('\r\n');await save(name+'.csv',new Blob([csv]))}
 /* ---------- Paramètres ---------- */
 async function saveSet(p,quiet){const cur=set();try{await S.db.doc('config/settings').set({...cur,...p});S.settings={...cur,...p};toast(quiet?'Enregistré ✓':'Paramètres enregistrés');if(!quiet)render()}catch(e){toast('Enregistrement refusé : '+(e?.message||e))}}
 function vSet(){const s=set();const c=s.code,L=s.label;

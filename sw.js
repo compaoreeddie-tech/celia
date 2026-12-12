@@ -1,7 +1,7 @@
 /* CELIA : copie locale de l'application, pour l'ouvrir sans connexion.
    Les données ne passent pas ici : elles sont gérées par shim.js. */
-const CACHE = 'celia-app-v1';
-const SHELL = ['./', 'index.html', 'shim.js', 'config.js'];
+const CACHE = 'celia-app-v2';
+const SHELL = ['./', 'index.html', 'shim.js?v=3', 'config.js', 'vendor/supabase.js'];
 const CDN = [
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',

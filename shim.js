@@ -101,17 +101,13 @@
     });
   }
   function hideGate() { document.getElementById('celia-gate')?.remove(); }
-  function addLogout() {
-    const go = () => {
-      if (document.getElementById('celia-out')) return;
-      const b = document.createElement('button'); b.id = 'celia-out'; b.textContent = 'Se déconnecter';
-      b.title = profile?.full_name || '';
-      b.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:50;padding:6px 12px;border-radius:8px;border:1px solid #c9d8c2;background:#fff;color:#111;font-size:13px;cursor:pointer';
-      b.onclick = () => { const n = outbox().length + fileQueue().length; if (n && !confirm(n + ' envoi(s) attendent encore le réseau. Ils partiront à votre prochaine connexion sur cet appareil. Se déconnecter quand même ?')) return; sb.auth.signOut(); };
-      document.body.appendChild(b);
-    };
-    document.body ? go() : document.addEventListener('DOMContentLoaded', go);
-  }
+  /* La déconnexion se trouve dans l'en-tête de l'application (en haut à droite, sous le nom). */
+  window.CELIA_logout = () => {
+    const n = outbox().length + fileQueue().length;
+    if (n && !confirm(n + ' envoi(s) attendent encore le réseau. Ils partiront à votre prochaine connexion sur cet appareil. Se déconnecter quand même ?')) return;
+    sb.auth.signOut();
+  };
+  function addLogout() { document.getElementById('celia-out')?.remove(); }
 
   /* ---------- base de données, avec mode hors connexion ----------
      Lecture : copie locale (localStorage) quand le réseau manque.

@@ -108,6 +108,8 @@ html{overflow-x:clip}
 .scroll{overflow-x:auto}
 @media(max-width:700px){.ex{grid-template-columns:1fr}.acts{justify-content:flex-start}.row{grid-template-columns:110px minmax(0,1fr) 56px}.kv{grid-template-columns:1fr}.kv dt{margin-top:6px}.who{text-align:left}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+.backrow{margin:0 0 14px}.backbtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px 8px 10px;font-weight:600}.backbtn svg{width:18px;height:18px;flex:none}
+.panel .backbtn{margin:0 0 12px -4px}
 #rapport{position:fixed;inset:0;z-index:10000;overflow:auto;background:var(--soft);padding:24px 14px 40px;font-family:Inter,system-ui,sans-serif;color:var(--ink)}
 #rapport .rp{max-width:640px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.08)}
 #rapport .rph{background:var(--green);color:#fff;padding:18px 22px}#rapport .rph small{display:block;opacity:.85;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
@@ -242,9 +244,17 @@ function render(fromData){
 
  const n=todo().length,na=S.exps.filter(waitAcq).length; document.title=(n+na?'('+(n+na)+') ':'')+'CELIA';
  $('#nav').innerHTML=VIEWS.filter(allowed).sort((a,b)=>techOnly()?TECH_VIEWS.indexOf(a[0])-TECH_VIEWS.indexOf(b[0]):0).map(x=>`<a href="#${x[0]}" class="${x[0]===v?'on':''}">${viewLabel(x)}${x[0]==='a-traiter'&&n?`<span class="badge">${n}</span>`:''}${x[0]==='acquisitions'&&na?`<span class="badge" style="background:var(--lime);color:#1B5E20">${na}</span>`:''}</a>`).join('');
- if(fromData&&(v==='nouvelle'||v==='parametres'))return;
+ const home=techOnly()?'nouvelle':'a-traiter';S.trail=S.trail||[];if(S.trail[S.trail.length-1]!==v)S.trail.push(v);if(S.trail.length>30)S.trail.shift();
+ if(fromData&&(v==='nouvelle'||v==='parametres')){backBar(v,home);return}
  ({acquisitions:vAcq,'a-traiter':vTodo,suivi:vSuivi,nouvelle:vNew,indicateurs:vKpi,equipements:vEq,parametres:vSet})[v]();
+ backBar(v,home);
 }
+/* Bouton retour : en haut à gauche de chaque écran, sauf l'écran d'accueil. Il revient à l'écran précédent. */
+function backBar(v,home){const m=$('#main');if(!m)return;m.querySelector(':scope > .backrow')?.remove();if(v===home)return;
+ const prev=[...S.trail].slice(0,-1).reverse().find(x=>x!==v)||home;
+ const lab=prev===home?'Retour':'Retour';
+ m.insertAdjacentHTML('afterbegin',`<div class="backrow"><button type="button" class="btn backbtn" id="backbtn" aria-label="Retour à l’écran précédent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${lab}</button></div>`);
+ $('#backbtn').onclick=()=>{S.trail=S.trail.slice(0,-1);while(S.trail.length&&S.trail[S.trail.length-1]===v)S.trail.pop();location.hash='#'+prev}}
 /* ---------- Rapport d'équipement (page ouverte par le QR de l'étiquette) ---------- */
 const longD=v=>{if(!v)return '';const d=typeof v==='number'?new Date(v):new Date(String(v).slice(0,10)+'T12:00:00');return isNaN(d)?esc(v):'<span class="nw">'+d.toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})+'</span>'};
 async function reportData(id){let r=null,net=true;
@@ -429,7 +439,7 @@ function openEx(id){const e=S.exps.find(x=>x.id===id);if(!e)return;const st=next
  const rest=closed(e)?'':STEPS.slice(e.step).map(s=>`<li class="todo"><span style="color:var(--mute)">${esc(s.label)} (${esc(who(s))})</span></li>`).join('');
  const canEdit=is('gestion')&&e.step<2&&e.statut!=='Rejeté';
  layer(`<div class="ov" data-close><aside class="panel" role="dialog" aria-label="Détail de l’expression">
- <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><div class="note">${esc(e.num)}</div><h2 style="font-size:24px;margin-top:4px">${esc(e.designation)}</h2></div><button class="btn sm" data-close>Fermer</button></div>
+ <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><button type="button" class="btn backbtn" data-close aria-label="Retour à la liste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Retour</button><div class="note">${esc(e.num)}</div><h2 style="font-size:24px;margin-top:4px">${esc(e.designation)}</h2></div></div>
  <div style="margin:14px 0">${statutPill(e)}${urgPill(e)} <span class="note">· ${esc(chez(e))}</span></div>${stepsBar(e)}
  ${st?`<div class="card" style="margin-top:16px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div><b>Prochaine étape : ${esc(st.label)}</b><div class="note">${esc(who(st))}</div></div><button class="btn sm" data-notify="${esc(e.id)}">Prévenir</button></div>${why?`<p class="note">${esc(why)}</p>`:`<div class="acts" style="justify-content:flex-start;margin-top:10px">${st.n===2?`<button class="btn bad" data-rej="${esc(e.id)}">Rejeter</button>`:''}<button class="btn ${st.daf?'daf':'pri'}" data-adv="${esc(e.id)}">${esc(st.btn)}</button></div>`}</div>`:''}
  ${e.code?`<div class="sec"><h2>Code équipement</h2><div class="codebox">${esc(e.code)}</div><div class="note" style="margin:6px 0">Destination actuelle : ${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</div><div class="acts" style="justify-content:flex-start"><button class="btn" data-lbl="${esc(e.id)}">Télécharger l’étiquette</button>${is('gestion')?`<button class="btn" data-move="${esc(e.id)}">Changer la destination</button>`:''}</div></div>`:''}
@@ -438,8 +448,9 @@ function openEx(id){const e=S.exps.find(x=>x.id===id);if(!e)return;const st=next
  ${e.pdf?`<div class="sec"><h2>Document d’origine</h2><a class="btn" href="${esc('/_blob/'+e.pdf.id)}" target="_blank" rel="noopener">Ouvrir ${esc(e.pdf.name||'le PDF')}</a></div>`:''}
  <div class="sec"><h2>Informations</h2><dl class="kv"><dt>Reçue le</dt><dd>${fmtD(e.dateReception)}</dd><dt>Nature</dt><dd>${esc(e.nature)}</dd><dt>Service</dt><dd>${esc(svcName(e.serviceId))}</dd><dt>Montant</dt><dd>${fmtM(e.montant)}</dd><dt>Fournisseur</dt><dd>${esc(e.fournisseur||'—')}</dd><dt>N° proforma</dt><dd>${esc(e.proforma||'—')}</dd><dt>Urgence</dt><dd>${esc(e.urgence||'Normale')}</dd><dt>Transmise à la compta</dt><dd>${fmtT(hist.find(h=>h.step===2&&h.kind!=='reject')?.at)}</dd>${e.dafSignedAt?`<dt>Signée par la DAF le</dt><dd>${fmtD(e.dafSignedAt)}</dd>`:''}${e.acquiredAt?`<dt>Acquis le</dt><dd>${fmtD(e.acquiredAt)}</dd>`:''}${e.bl?`<dt>Bordereau de livraison</dt><dd>${esc(e.bl)}</dd>`:''}${e.motif?`<dt>Motif du rejet</dt><dd>${esc(e.motif)}</dd>`:''}</dl>${canEdit?`<button class="btn sm" style="margin-top:10px" data-edit="${esc(e.id)}">Modifier la fiche</button>`:''}</div>
  <div class="sec"><h2>Historique</h2><ol class="tl">${done}${rest}</ol><p class="note">L’historique ne peut pas être modifié.</p></div></aside></div>`);S.panel=id}
-function layer(h){S.panel=null;$('#layer').innerHTML=h;const f=$('#layer [data-close]:not(.ov)')||$('#layer button');f?.focus()}
-function closeLayer(){S.panel=null;$('#layer').innerHTML=''}
+function layer(h){S.panel=null;$('#layer').innerHTML=h;if(!S.lp){try{history.pushState({cl:1},'');S.lp=true}catch(_){}}const f=$('#layer [data-close]:not(.ov)')||$('#layer button');f?.focus()}
+function closeLayer(){S.panel=null;$('#layer').innerHTML='';if(S.lp){S.lp=false;S.lpUI=true;try{history.back()}catch(_){S.lpUI=false}}}
+addEventListener('popstate',()=>{if(S.lpUI){S.lpUI=false;return}if(S.lp){S.lp=false;S.panel=null;$('#layer').innerHTML=''}});
 addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer()});
 
 async function freshEx(id){const s=await S.db.doc('expressions/'+id).get();return s.exists?{id,...s.data()}:null}

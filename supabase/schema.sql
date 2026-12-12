@@ -122,3 +122,29 @@ drop policy if exists "pdf lecture" on storage.objects;
 create policy "pdf lecture" on storage.objects for select to authenticated using (bucket_id = 'pdfs');
 drop policy if exists "pdf envoi" on storage.objects;
 create policy "pdf envoi" on storage.objects for insert to authenticated with check (bucket_id = 'pdfs');
+-- 7. Codes équipement uniques et rapport public de l'étiquette (QR)
+create unique index if not exists docs_code_equipement_unique on public.docs ((data->>'code'))
+  where coll = 'expressions' and coalesce(data->>'code', '') <> '';
+
+create or replace function public.rapport_equipement(p_id text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'num', d.data->>'num', 'designation', d.data->>'designation', 'code', d.data->>'code',
+    'serviceId', d.data->>'serviceId', 'destServiceId', d.data->>'destServiceId', 'lieu', d.data->>'lieu',
+    'dateReception', d.data->>'dateReception', 'dafSignedAt', d.data->>'dafSignedAt',
+    'acquiredAt', d.data->>'acquiredAt', 'statut', d.data->>'statut',
+    'history', (select coalesce(jsonb_agg(jsonb_build_object('step', h->'step', 'at', h->'at', 'kind', h->'kind')), '[]'::jsonb)
+                from jsonb_array_elements(case when jsonb_typeof(d.data->'history') = 'array' then d.data->'history' else '[]'::jsonb end) h),
+    'services', (select coalesce(jsonb_object_agg(x.id, x.name), '{}'::jsonb) from (
+                   select s->>'id' id, s->>'name' name
+                   from public.docs c, jsonb_array_elements(case when jsonb_typeof(c.data->'services') = 'array' then c.data->'services' else '[]'::jsonb end) s
+                   where c.coll = 'config' and c.id = 'settings'
+                   union all
+                   select v.id, v.data->>'name' from public.docs v where v.coll = 'services'
+                 ) x where x.id is not null and x.name is not null),
+    'org', (select c.data->'label'->>'org' from public.docs c where c.coll = 'config' and c.id = 'settings'))
+  from public.docs d
+  where d.coll = 'expressions' and d.id = p_id and coalesce(d.data->>'code', '') <> '';
+$$;
+revoke execute on function public.rapport_equipement(text) from public;
+grant execute on function public.rapport_equipement(text) to anon, authenticated;

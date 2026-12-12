@@ -219,6 +219,17 @@
     return Number(data);
   }
   window.CELIA_bump = rpcBump;
+  /* Code équipement déjà porté par un autre appareil ? (copie locale, puis serveur) */
+  async function codeTaken(code, exceptId) {
+    if (!code) return false;
+    const loc = overlay('expressions', cacheOf('expressions'));
+    if (Object.entries(loc).some(([id, r]) => id !== exceptId && r?.data?.code === code)) return true;
+    if (!navigator.onLine) return false;
+    const { data, error } = await sb.from('docs').select('id').eq('coll', 'expressions').eq('data->>code', code).neq('id', exceptId || '').limit(1);
+    if (error) { if (isNet(error)) return false; throw error; }
+    return !!(data && data.length);
+  }
+  window.CELIA_codeTaken = codeTaken;
   window.CELIA_counters = async () => {
     const { data, error } = await sb.rpc('lire_compteurs');
     if (error) throw error; return data || {};
@@ -252,7 +263,11 @@
         if (it.k === 'set') {
           let data = it.data;
           for (const p of data.pend || []) {
-            if (!map[p.tok]) { const n = (await rpcBump(p.key, 1)) + 1; map[p.tok] = p.pre + String(n).padStart(p.digits, '0') + p.suf; lsSet('map', map); }
+            for (let i = 0; !map[p.tok] && i < 50; i++) { // un code équipement n'est jamais donné deux fois
+              const n = (await rpcBump(p.key, 1)) + 1, c = p.pre + String(n).padStart(p.digits, '0') + p.suf;
+              if (!String(p.key).startsWith('eq:') || !(await codeTaken(c, it.id))) { map[p.tok] = c; lsSet('map', map); }
+            }
+            if (!map[p.tok]) throw new Error('aucun code équipement libre trouvé');
           }
           data = swap(data); delete data.pend;
           if (it.base && it.coll === 'expressions') { // quelqu'un d'autre a-t-il modifié la fiche entre-temps ?
@@ -265,7 +280,7 @@
           }
           const u = new Date().toISOString();
           const { error } = await sb.from('docs').upsert({ coll: it.coll, id: it.id, data, updated_at: u });
-          if (error) { if (isNet(error)) return; refused.push(it.coll + ' ' + (data.num || it.id) + ' : ' + error.message); }
+          if (error) { if (isNet(error)) return; refused.push(it.coll + ' ' + (data.num || it.id) + ' : ' + (error.code === '23505' ? 'le code ' + (data.code || '') + ' est déjà porté par un autre appareil' : error.message)); }
           else { const c = cacheOf(it.coll); c[it.id] = { data, u }; lsSet('c:' + it.coll, c); }
           setOutbox(outbox().slice(1).map(x => x.coll === it.coll && x.id === it.id ? { ...x, base: error ? x.base : u } : x));
         } else {

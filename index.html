@@ -238,8 +238,9 @@ function todo(){return S.exps.filter(e=>{const st=nextStep(e);return st&&st.n!==
 function render(fromData){
  const v=view(),r=[...myRoles()];
  const tu=testUser(),tus=set().testUsers||[];const covering=Object.entries(set().users||{}).filter(([k,u])=>!tu&&k!==S.uid&&u.delegate===S.uid&&u.absentUntil>=today());
- $('#who').innerHTML=`${false&&tus.length?`<label style="color:var(--lime);font-size:13px">Agir en tant que<select id="actas" style="margin-top:4px;min-width:220px;font-size:15px;padding:6px 10px;color:#10201b;background:#fff"><option value="">Moi (${esc(S.names[S.uid]||'')})</option>${tus.map(u=>`<option value="${esc(u.id)}" ${S.actAs===u.id?'selected':''}>${esc(u.name)} (test)</option>`).join('')}</select></label>`:`<b>${esc(S.names[S.uid]||'')}</b>`}<div style="margin-top:6px"><button id="snd" class="btn sm" style="background:transparent;color:var(--lime);border-color:rgba(230,245,200,.4)" aria-pressed="${S.sound?'true':'false'}">${S.sound?'Son activé':'Son coupé'}</button></div><div style="margin-top:4px">${tu?'<span class="pill ko" style="background:var(--coral);color:#fff">Mode test</span> ':''}${r.filter(x=>!(tu&&x==='admin')).map(x=>esc(ROLES[x])).join(' · ')||'Aucun rôle attribué'}${covering.length?`<br><span style="font-size:12px">Suppléant de ${covering.map(([k,u])=>esc(nm(k))+' jusqu’au '+fmtD(u.absentUntil)).join(', ')}</span>`:''}</div>`;
+ $('#who').innerHTML=`${false&&tus.length?`<label style="color:var(--lime);font-size:13px">Agir en tant que<select id="actas" style="margin-top:4px;min-width:220px;font-size:15px;padding:6px 10px;color:#10201b;background:#fff"><option value="">Moi (${esc(S.names[S.uid]||'')})</option>${tus.map(u=>`<option value="${esc(u.id)}" ${S.actAs===u.id?'selected':''}>${esc(u.name)} (test)</option>`).join('')}</select></label>`:`<b>${esc(S.names[S.uid]||'')}</b>`}<div style="margin-top:6px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button id="snd" class="btn sm" style="background:transparent;color:var(--lime);border-color:rgba(230,245,200,.4)" aria-pressed="${S.sound?'true':'false'}">${S.sound?'Son activé':'Son coupé'}</button><button id="logout" class="btn sm" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.55)" aria-label="Se déconnecter">Se déconnecter</button></div><div style="margin-top:4px">${tu?'<span class="pill ko" style="background:var(--coral);color:#fff">Mode test</span> ':''}${r.filter(x=>!(tu&&x==='admin')).map(x=>esc(ROLES[x])).join(' · ')||'Aucun rôle attribué'}${covering.length?`<br><span style="font-size:12px">Suppléant de ${covering.map(([k,u])=>esc(nm(k))+' jusqu’au '+fmtD(u.absentUntil)).join(', ')}</span>`:''}</div>`;
  const as=$('#actas');if(as)as.onchange=()=>{S.actAs=as.value||null;try{sessionStorage.setItem('actAs',S.actAs||'')}catch(_){}S.seen=null;render();watchNew(true)};
+ const lo=$('#logout');if(lo)lo.onclick=()=>{if(window.CELIA_logout)window.CELIA_logout();else window.SB?.auth.signOut()};
  const sb=$('#snd');if(sb)sb.onclick=()=>{S.sound=!S.sound;try{localStorage.setItem('sound',S.sound?'1':'0')}catch(_){}if(S.sound){unlockAudio();beep()}render(true)};
 
  const n=todo().length,na=S.exps.filter(waitAcq).length; document.title=(n+na?'('+(n+na)+') ':'')+'CELIA';
@@ -267,19 +268,30 @@ async function showReport(id,quiet){const box=()=>{let b=$('#rapport');if(!b){b=
  const r=await reportData(id);
  if(!r||!r.code){if(quiet)return;box().innerHTML=`<div class="rp"><div class="rph"><small>CELIA</small><h1>Équipement introuvable</h1></div><div class="rpb"><p>${r?.offline?'Pas de connexion Internet : le rapport s’affichera quand le réseau reviendra.':'Ce code QR ne correspond à aucun équipement enregistré.'}</p></div></div><div class="rpa"><button class="btn pri" data-rpclose>Ouvrir CELIA</button></div>`;return}
  const sv=k=>r.services?.[k]||'—',hist=(r.history||[]).slice().sort((a,b)=>a.at-b.at);
- const last=n=>hist.filter(h=>h.step===n&&h.kind!=='reject'&&h.kind!=='edit').pop();
- const by=h=>r.names&&h?.by&&S.names[h.by]?` par <b>${esc(nm(h.by))}</b>`:'';
- const s1=last(1),s2=last(2),s3=last(3),s4=last(4),s5=last(5),s6=last(6);
- const chain=[s2&&`validée par la gestion et transmise à la comptabilité le <b>${longD(s2.at)}</b>${by(s2)}`,s3&&`envoyée à la DAF le <b>${longD(s3.at)}</b>${by(s3)}`,(r.dafSignedAt||s4)&&`validée par la DAF (bon pour accord) le <b>${longD(r.dafSignedAt||s4.at)}</b>`,s5&&`récupérée par la gestion le <b>${longD(s5.at)}</b>${by(s5)}`].filter(Boolean);
- const list=chain.length>1?chain.slice(0,-1).join(', ')+', puis '+chain[chain.length-1]:chain[0];
- const tl=[['Initiée par le service '+sv(r.serviceId),s1?.at],['Reçue par la gestion',r.dateReception||s1?.at],['Transmise à la comptabilité',s2?.at],['Envoyée à la DAF',s3?.at],['Validée par la DAF',r.dafSignedAt||s4?.at],['Récupérée par la gestion',s5?.at],['Acquisition',r.acquiredAt||s6?.at]].filter(x=>x[1]);
+ const by=h=>r.names&&h?.by&&S.names[h.by]?` (<b>${esc(nm(h.by))}</b>)`:'';
+ const dayN=t=>{const d=new Date(t);return Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5)};
+ let prevAt=null;const when=t=>{const D=longD(t);let w;if(prevAt==null)w='Le <b>'+D+'</b>,';else{const n=dayN(t)-dayN(prevAt);w=n<=0?'Le même jour,':n===1?'Le lendemain, <b>'+D+'</b>,':n<8?'<b>'+n+' jours plus tard</b>, le <b>'+D+'</b>,':'Le <b>'+D+'</b>,'}prevAt=t;return w};
+ const svc=sv(r.serviceId),des=esc(r.designation||'cet équipement');
+ const P=[`Bonjour. Voici, de la demande jusqu’à l’arrivée de l’équipement, ce qui s’est passé pour <b>${des}</b>.`];
+ let seenStep={};
+ hist.forEach(h=>{const n=h.step,k=h.kind;
+  if(k==='edit')return;
+  if(k==='reject'){P.push(`${when(h.at)} l’expression a été <b>rejetée</b> à l’étape « ${esc(STEPS[n-1]?.label||'')} »${by(h)}.`);return}
+  if(k==='reopen'){P.push(`${when(h.at)} elle a été <b>corrigée et renvoyée</b> dans le circuit${by(h)}.`);return}
+  if(k==='late'){P.push(`${when(h.at)} la livraison, que l’on croyait manquée, a finalement été <b>reçue</b>${by(h)}.`);return}
+  const first=!seenStep[n];seenStep[n]=1;
+  if(n===1&&first)P.push(`${when(h.at)} le service <b>${esc(svc)}</b> a émis l’expression de besoin <b class="nw">n° ${esc(r.num||'—')}</b>, reçue par la gestion${by(h)}${r.dateReception&&dayN(new Date(r.dateReception+'T12:00:00'))!==dayN(h.at)?` (le document datait du <b>${longD(r.dateReception)}</b>)`:''}.`);
+  else if(n===2)P.push(`${when(h.at)} la <b>gestion</b> l’a examinée, validée et transmise à la comptabilité${by(h)}.`);
+  else if(n===3)P.push(`${when(h.at)} la <b>comptabilité</b> l’a envoyée à la DAF pour signature${by(h)}.`);
+  else if(n===4){const d=r.dafSignedAt?new Date(r.dafSignedAt+'T12:00:00').getTime():h.at;P.push(`${when(d)} la <b>DAF</b> a donné son bon pour accord, et la comptabilité l’a renvoyée à la gestion${by(h)}.`)}
+  else if(n===5)P.push(`${when(h.at)} la <b>gestion</b> l’a récupérée et l’a mise en attente d’acquisition${by(h)}.`);
+  else if(n===6){const d=r.acquiredAt?new Date(r.acquiredAt+'T12:00:00').getTime():h.at;P.push(`${when(d)} l’<b>acquisition</b> a été effectuée par la gestion${by(h)}.`)}});
+ const t0=hist.find(h=>h.step===1&&!h.kind)?.at,t1=r.acquiredAt?new Date(r.acquiredAt+'T12:00:00').getTime():hist.find(h=>h.step===6&&!h.kind)?.at;
+ if(t0&&t1&&dayN(t1)>=dayN(t0)){const n=dayN(t1)-dayN(t0);P.push(`Il s’est ainsi écoulé <b>${n<=0?'moins d’un jour':n+' jour'+(n>1?'s':'')}</b> entre l’émission de la demande et l’acquisition.`)}
  const loc=sv(r.destServiceId||r.serviceId)+(r.lieu?', '+r.lieu:'');
- box().innerHTML=`<article class="rp" aria-label="Rapport de l’équipement"><div class="rph"><small>${esc(r.org||'CELIA')} · Fiche équipement</small><h1>${esc(r.designation||'Équipement')}</h1></div><div class="rpb">
- <p>Cette expression de besoin <b class="nw">n° ${esc(r.num||'—')}</b> a été initiée par le service <b>${esc(sv(r.serviceId))}</b>${r.dateReception||s1?` et reçue par la gestion le <b>${longD(r.dateReception||s1.at)}</b>${by(s1)}`:''}.</p>
- ${list?`<p>Elle a ensuite été ${list}.</p>`:''}
- <p>Finalement, l’acquisition s’est faite le <b>${longD(r.acquiredAt||s6?.at)||'—'}</b>${by(s6)}.</p>
- <div class="rploc">Aujourd’hui, cet équipement se trouve au service <b style="color:inherit">${esc(loc)}</b>.</div>
- <ol class="rptl">${tl.map(x=>`<li><span>${esc(x[0])}</span><span>${longD(x[1])}</span></li>`).join('')}</ol></div>
+ box().innerHTML=`<article class="rp" aria-label="Récit de l’équipement"><div class="rph"><small>${esc(r.org||'CELIA')} · Fiche équipement</small><h1>${esc(r.designation||'Équipement')}</h1></div><div class="rpb">
+ ${P.map(x=>`<p>${x}</p>`).join('')}
+ <div class="rploc">Aujourd’hui, cet équipement se trouve au service <b style="color:inherit">${esc(loc)}</b>. Son code est affiché en bas de cette page.</div></div>
  <div class="rpc"><small>Code équipement</small><div class="rpcode">${codeBreaks(r.code)}</div></div></article>
  <div class="rpa">${S.ready&&S.exps.some(x=>x.id===id)?`<button class="btn pri" data-rpopen="${esc(id)}">Ouvrir la fiche complète</button>`:''}${S.ready?'<button class="btn" data-rpclose>Fermer</button>':`<button class="btn pri" data-rplogin="${esc(id)}">Se connecter pour voir tout l’historique</button>`}</div>${S.ready?'':'<p class="note" style="text-align:center;max-width:640px;margin:12px auto 0">Vous pouvez lire cette page sans compte. Les noms des personnes et l’historique complet sont réservés aux utilisateurs connectés.</p>'}`}
 function reportHash(){const h=location.hash.slice(1);if(h.startsWith('rapport-'))showReport(h.slice(8));else if(h.startsWith('fiche-')&&!S.ready)showReport(h.slice(6),true)}
@@ -567,11 +579,11 @@ async function labelsPdf(list){
 async function save(name,blob){const d=await claude.use('downloads');if(!d){toast('Le téléchargement n’est pas disponible ici.');return}try{await d.save({filename:name,data:blob});}catch(e){toast('Téléchargement annulé')}}
 function vEq(){const list=S.exps.filter(e=>e.code).sort((a,b)=>(b.closedAt||0)-(a.closedAt||0));
  $('#main').innerHTML=`<h2>Équipements acquis</h2><p class="lead">${list.length} équipement${list.length>1?'s':''} codé${list.length>1?'s':''}. Cochez-en plusieurs pour télécharger une planche d’étiquettes à imprimer.</p>
- ${list.length?`<div class="bar"><button class="btn pri" id="pl" ${S.eqSel.size?'':'disabled'}>Télécharger ${S.eqSel.size||''} étiquette${S.eqSel.size>1?'s':''}</button><button class="btn" id="all">Tout cocher</button></div>
+ ${list.length?`<div class="bar"><button class="btn pri" id="pl" ${S.eqSel.size?'':'disabled'}>Télécharger ${S.eqSel.size||''} étiquette${S.eqSel.size>1?'s':''}</button><button class="btn" id="all">${list.every(e=>S.eqSel.has(e.id))?'Tout décocher':'Tout cocher'}</button></div>
  <table class="stack"><thead><tr><th></th><th>Code</th><th>Désignation</th><th>Destination</th><th>Acquis le</th><th>Expression</th></tr></thead><tbody>${list.map(e=>`<tr><td><input type="checkbox" style="width:22px;height:22px" data-sel="${esc(e.id)}" ${S.eqSel.has(e.id)?'checked':''} aria-label="Choisir ${esc(e.code)}"></td><td><b>${esc(e.code)}</b></td><td>${esc(e.designation)}</td><td>${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</td><td>${fmtD(e.acquiredAt)}</td><td><a href="#equipements" data-open="${esc(e.id)}">${esc(e.num)}</a></td></tr>`).join('')}</tbody></table>`
  :'<div class="empty">Aucun équipement codé pour l’instant. Un code est attribué quand une expression de nature Équipement est clôturée avec le statut Acquis.</div>'}`;
  document.querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{c.checked?S.eqSel.add(c.dataset.sel):S.eqSel.delete(c.dataset.sel);vEq()});
- if(list.length){$('#all').onclick=()=>{list.forEach(e=>S.eqSel.add(e.id));vEq()};$('#pl').onclick=()=>labelsPdf(list.filter(e=>S.eqSel.has(e.id)))}}
+ if(list.length){$('#all').onclick=()=>{if(list.every(e=>S.eqSel.has(e.id)))list.forEach(e=>S.eqSel.delete(e.id));else list.forEach(e=>S.eqSel.add(e.id));vEq()};$('#pl').onclick=()=>labelsPdf(list.filter(e=>S.eqSel.has(e.id)))}}
 
 /* ---------- Indicateurs ---------- */
 function vKpi(){const k=S.k,s=set();

@@ -175,3 +175,51 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.rapport_equipement(text) from public;
 grant execute on function public.rapport_equipement(text) to anon, authenticated;
+
+-- 9. Lecture et écriture des expressions selon le rôle (testé en simulation avant application)
+-- Lecture des expressions limitée par rôle
+create or replace function public.my_roles() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce((select data->'users'->(auth.uid()::text)->'roles' from public.docs where coll='config' and id='settings'), '[]'::jsonb);
+$$;
+create or replace function public.my_service() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select data->'users'->(auth.uid()::text)->>'serviceId' from public.docs where coll='config' and id='settings'), '');
+$$;
+revoke execute on function public.my_roles(), public.my_service() from public, anon;
+grant execute on function public.my_roles(), public.my_service() to authenticated;
+
+drop policy if exists "docs lisibles" on public.docs;
+create policy "docs lisibles" on public.docs for select to authenticated using (
+  coll <> 'expressions'
+  or public.is_admin()
+  or public.my_roles() ?| array['gestion','compta','daf','technique']
+  or updated_by = auth.uid()
+  or (public.my_roles() ? 'demandeur' and public.my_service() <> '' and data->>'serviceId' = public.my_service())
+);
+
+drop policy if exists "docs ajout" on public.docs;
+create policy "docs ajout" on public.docs for insert to authenticated with check (
+  (coll = 'config' and id = 'settings' and public.is_admin())
+  or (coll = 'people' and id = auth.uid()::text)
+  or coll = 'services'
+  or (coll = 'expressions' and (public.is_admin() or jsonb_array_length(public.my_roles()) > 0))
+);
+
+drop policy if exists "docs modification" on public.docs;
+create policy "docs modification" on public.docs for update to authenticated using (
+  (coll = 'config' and id = 'settings' and public.is_admin())
+  or (coll = 'people' and id = auth.uid()::text)
+  or coll = 'services'
+  or (coll = 'expressions' and (public.is_admin() or jsonb_array_length(public.my_roles()) > 0))
+);
+
+-- Retour arrière (ne pas exécuter sauf besoin) :
+-- drop policy if exists "docs lisibles" on public.docs;
+-- create policy "docs lisibles" on public.docs for select to authenticated using (true);
+-- drop policy if exists "docs ajout" on public.docs;
+-- create policy "docs ajout" on public.docs for insert to authenticated with check (
+--   (coll = 'config' and id = 'settings' and public.is_admin()) or (coll = 'people' and id = auth.uid()::text) or coll in ('expressions','services'));
+-- drop policy if exists "docs modification" on public.docs;
+-- create policy "docs modification" on public.docs for update to authenticated using (
+--   (coll = 'config' and id = 'settings' and public.is_admin()) or (coll = 'people' and id = auth.uid()::text) or coll in ('expressions','services'));

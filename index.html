@@ -433,7 +433,7 @@ async function importPdf(file){
   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let text='';
   for(let p=1;p<=Math.min(pdf.numPages,30);p++){const pg=await pdf.getPage(p);const tc=await pg.getTextContent();text+=`\n--- Page ${p} ---\n`+tc.items.map(i=>i.str+(i.hasEOL?'\n':' ')).join('')}
   const s=set();const svcs=s.services.map(v=>`${v.name} (${v.abbr})`).join(', ')||'aucun';
-  const ask=`Tu lis un document d'expressions de besoin (demandes d'achat) d'une structure en Afrique de l'Ouest. Extrais CHAQUE expression de besoin distincte.
+  const ask=`Tu lis un document d'expressions de besoin (demandes d'achat, bons de commande, proformas ou lettres de demande) d'une structure en Afrique de l'Ouest. Extrais CHAQUE besoin ou article demandé distinct, même si le document n'est pas un formulaire : une ligne de tableau = une expression. Si le document ne contient qu'un seul besoin, renvoie une seule expression.
 Réponds uniquement avec ce JSON : {"expressions":[{"dateReception":"AAAA-MM-JJ ou chaîne vide","designation":"ce qui est demandé","nature":"Équipement / matériel" ou "Consommable" ou "Prestation","service":"service demandeur","montant":nombre en FCFA sans espaces ou null,"fournisseur":"","proforma":"numéro de proforma ou de facture proforma"}]}
 Services connus : ${svcs}. Si un champ est absent, mets une chaîne vide ou null. N'invente rien.`;
   let opts={modelTier:'default'},input;
@@ -444,17 +444,18 @@ Services connus : ${svcs}. Si un champ est absent, mets une chaîne vide ou null
     for(let p=a;p<=b;p++){const pg=await pdf.getPage(p);const vp=pg.getViewport({scale:1.6});const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;imgs.push(await new Promise(r=>cv.toBlob(r,'image/jpeg',.85)))}
     opts.batches.push({a,b,imgs})}
    input=null}
-  let out={expressions:[]};
-  if(input){S.imp.busy='Repérage des expressions et des champs…';render();out=await sample.json(input,{modelTier:'default'})}
+  let out={expressions:[]};const dbg={pages:pdf.numPages,chars:text.replace(/\s|---|Page \d+/g,'').length,mode:input?'texte':'images'};
+  const shape=o=>Array.isArray(o)?{expressions:o}:(o&&Array.isArray(o.expressions)?o:(o&&typeof o==='object'?{expressions:Object.values(o).find(Array.isArray)||(o.designation?[o]:[])}:{expressions:[]}));
+  if(input){S.imp.busy='Repérage des expressions et des champs…';render();const raw=await sample.json(input,{modelTier:'default'});dbg.reponse=JSON.stringify(raw).slice(0,160);out=shape(raw)}
   else{const tot=opts.batches.at(-1).b,skip=[];for(const bt of opts.batches){S.imp.busy=`Lecture des pages ${bt.a} à ${bt.b} sur ${tot}…`;render();
     let r=null;try{r=await sample.json(ask+`\n\nLes images jointes sont les pages ${bt.a} à ${bt.b} d’un document de ${tot} pages. Une expression commencée sur une page précédente peut se poursuivre ici : ne la répète pas si seule sa fin est visible, sauf si ses informations principales (désignation, montant) figurent sur ces pages.`,{modelTier:'default',images:bt.imgs})}catch(err){skip.push(bt.a===bt.b?String(bt.a):bt.a+' à '+bt.b)}
-    for(const x of (r?.expressions||[]))out.expressions.push({...x,_pages:bt.a+'-'+bt.b})}
+    for(const x of shape(r).expressions)out.expressions.push({...x,_pages:bt.a+'-'+bt.b})}
    if(skip.length)opts.skipped='Pages non lues (réessayez l’import de ces pages) : '+skip.join(', ');
    const seen=new Set();out.expressions=out.expressions.filter(x=>{const k=[norm(x.designation),Number(x.montant)||'',norm(x.proforma)].join('|');if(seen.has(k))return false;seen.add(k);return true})}
   const list=(out?.expressions||[]).map(r=>{const sv=s.services.find(v=>r.service&&(v.name.toLowerCase()===String(r.service).toLowerCase()||v.abbr?.toLowerCase()===String(r.service).toLowerCase()||String(r.service).toLowerCase().includes(v.name.toLowerCase())));
    const d=/^\d{4}-\d{2}-\d{2}$/.test(r.dateReception||'')?r.dateReception:'';
    return {dateReception:d||today(),designation:String(r.designation||''),nature:NATURES.includes(r.nature)?r.nature:NATURES[0],serviceId:sv?.id||'',serviceName:sv?'':String(r.service||''),montant:r.montant==null||isNaN(Number(r.montant))?'':Number(r.montant),fournisseur:String(r.fournisseur||''),proforma:String(r.proforma||''),keep:true}});
-  S.imp={file:file.name,blob:file,rows:list,error:[list.length?'':'Aucune expression repérée dans ce PDF.',opts.skipped||''].filter(Boolean).join(' ')};
+  S.imp={file:file.name,blob:file,rows:list,error:[list.length?'':'Aucune expression repérée dans ce PDF. (Détail : '+dbg.pages+' page(s), '+dbg.chars+' caractères de texte lus, lecture par '+dbg.mode+(dbg.reponse?', réponse reçue : '+dbg.reponse:'')+'). Saisissez à la main ou envoyez-moi ce détail.',opts.skipped||''].filter(Boolean).join(' ')};
  }catch(e){S.imp={file:file.name,error:'Import impossible : '+(e?.code==='rate_limited'?'trop de demandes, réessayez dans une minute.':(e?.message||e))}}
  render();
 }

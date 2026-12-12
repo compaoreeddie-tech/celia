@@ -138,7 +138,9 @@ html{overflow-x:clip}
 <div id="layer"></div>
 <datalist id="svcdl"></datalist>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="vendor/supabase.js"></script>
+<script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>')</script>
+<script>window.supabase||document.write('<script src="https://fastly.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>')</script>
 <script src="config.js"></script>
 <script src="shim.js?v=3"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -204,7 +206,9 @@ function blockReason(e,st){if(!st)return 'Clôturée';if(!st.roles.some(is))retu
 
 /* ---------- démarrage ---------- */
 async function boot(){
- const timer=setTimeout(()=>{if(!S.ready)$('#main').innerHTML='<div class="empty">Les données mettent du temps à arriver. Vérifiez votre connexion, puis rouvrez la page.</div>'},10000);
+ const retry='<p><button class="btn pri" onclick="location.reload()">Réessayer</button></p>';
+ if(typeof claude==='undefined'){$('#main').innerHTML='<div class="empty">La connexion à la base de données n’a pas pu démarrer : un fichier ne s’est pas chargé. Vérifiez votre connexion Internet, puis réessayez.'+retry+'</div>';return}
+ const timer=setTimeout(()=>{if(!S.ready)$('#main').innerHTML='<div class="empty">Les données mettent du temps à arriver. Vérifiez votre connexion, puis réessayez.'+retry+'</div>'},12000);
  const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
  if(!db){clearTimeout(timer);$('#main').innerHTML='<div class="empty">Connectez-vous pour utiliser l’application.</div>';return}
  S.db=db;S.user=user;
@@ -465,6 +469,11 @@ function openEx(id){const e=S.exps.find(x=>x.id===id);if(!e)return;const st=next
  <div class="sec"><h2>Informations</h2><dl class="kv"><dt>Reçue le</dt><dd>${fmtD(e.dateReception)}</dd><dt>Nature</dt><dd>${esc(e.nature)}</dd><dt>Service</dt><dd>${esc(svcName(e.serviceId))}</dd><dt>Montant</dt><dd>${fmtM(e.montant)}</dd><dt>Fournisseur</dt><dd>${esc(e.fournisseur||'—')}</dd><dt>N° proforma</dt><dd>${esc(e.proforma||'—')}</dd><dt>Urgence</dt><dd>${esc(e.urgence||'Normale')}</dd><dt>Transmise à la compta</dt><dd>${fmtT(hist.find(h=>h.step===2&&h.kind!=='reject')?.at)}</dd>${e.dafSignedAt?`<dt>Signée par la DAF le</dt><dd>${fmtD(e.dafSignedAt)}</dd>`:''}${e.acquiredAt?`<dt>Acquis le</dt><dd>${fmtD(e.acquiredAt)}</dd>`:''}${e.bl?`<dt>Bordereau de livraison</dt><dd>${esc(e.bl)}</dd>`:''}${e.motif?`<dt>Motif du rejet</dt><dd>${esc(e.motif)}</dd>`:''}</dl>${canEdit?`<button class="btn sm" style="margin-top:10px" data-edit="${esc(e.id)}">Modifier la fiche</button>`:''}</div>
  <div class="sec"><h2>Historique</h2><ol class="tl">${done}${rest}</ol><p class="note">L’historique ne peut pas être modifié.</p></div></aside></div>`);S.panel=id}
 function layer(h){S.panel=null;$('#layer').innerHTML=h;if(!S.lp){try{history.pushState({cl:1},'');S.lp=true}catch(_){}}const f=$('#layer [data-close]:not(.ov)')||$('#layer button');f?.focus()}
+function askPwd(title,msg,ok){layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fpw" autocomplete="off"><h2 style="font-size:22px">${esc(title)}</h2><p class="note">${esc(msg)}</p><label>Votre mot de passe<input type="password" name="pw" required autocomplete="current-password"></label><div id="pwm" class="note" style="color:var(--coralInk);min-height:1.2em"></div><div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn bad">Continuer</button></div></form></div>`);
+ const f=$('#fpw');f.pw.focus();
+ f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('.bad');if(!navigator.onLine){$('#pwm').textContent='Une connexion Internet est nécessaire pour vérifier le mot de passe.';return}b.disabled=true;b.textContent='Vérification…';
+  try{const {data:u}=await window.SB.auth.getUser();const email=u?.user?.email;if(!email)throw new Error('session');const {error}=await window.SB.auth.signInWithPassword({email,password:f.pw.value});if(error)throw error;closeLayer();ok()}
+  catch(err){b.disabled=false;b.textContent='Continuer';$('#pwm').textContent=/session/.test(String(err?.message))?'Session introuvable : reconnectez-vous.':'Mot de passe incorrect.';f.pw.value='';f.pw.focus()}}}
 function closeLayer(){S.panel=null;$('#layer').innerHTML='';if(S.lp){S.lp=false;S.lpUI=true;try{history.back()}catch(_){S.lpUI=false}}}
 addEventListener('popstate',()=>{if(S.lpUI){S.lpUI=false;return}if(S.lp){S.lp=false;S.panel=null;$('#layer').innerHTML=''}});
 addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer()});
@@ -729,7 +738,7 @@ function vSet(){const s=set();const c=s.code,L=s.label;
  if($('#ftu'))$('#ftu').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);const roles=fd.getAll('r');if(!roles.length){toast('Cochez au moins un rôle');return}saveSet({testUsers:[...(s.testUsers||[]),{id:uidGen(),name:String(fd.get('name')).trim(),roles,serviceId:fd.get('svc')||''}]})};
  document.querySelectorAll('[data-deltu]').forEach(b=>b.onclick=()=>{if(S.actAs===b.dataset.deltu)S.actAs=null;saveSet({testUsers:(s.testUsers||[]).filter(u=>u.id!==b.dataset.deltu)})});
  if($('#deltest'))$('#deltest').onclick=async()=>{const b=$('#deltest');const l=S.exps.filter(e=>e.test);if(!l.length){toast('Aucune expression de test');return}if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Confirmer : supprimer '+l.length+' expression(s) de test';return}for(const e of l)await S.db.doc('expressions/'+e.id).delete();toast(l.length+' expression(s) de test supprimée(s)');render()};
- $('#reset').onclick=async()=>{const b=$('#reset');if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Confirmer : effacer les '+S.exps.length+' expressions (définitif)';b.style.background='var(--coral)';b.style.color='#fff';return}
+ $('#reset').onclick=async()=>{const b=$('#reset');if(b.dataset.sure!=='1'){askPwd('Repartir à zéro','Cette action efface toutes les expressions. Pour protéger vos données, entrez votre mot de passe.',()=>{b.dataset.sure='1';b.textContent='Confirmer : effacer les '+S.exps.length+' expressions (définitif)';b.style.background='var(--coral)';b.style.color='#fff'});return}
   b.disabled=true;b.textContent='Effacement…';try{for(const e of S.exps)await S.db.doc('expressions/'+e.id).delete();await S.db.doc('config/counters').set({});toast('Application remise à zéro')}catch(err){toast('Effacement interrompu : '+(err?.message||err))}render()};
  /* code */
  const cc={...c,blocks:c.blocks.map(b=>({...b}))};

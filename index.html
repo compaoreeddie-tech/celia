@@ -64,7 +64,8 @@ table{width:100%;border-collapse:collapse;background:var(--card);border-radius:1
 th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:15px}
 th{font-size:13px;color:var(--mute);font-weight:600;background:var(--soft)}
 td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-tbody tr.click{cursor:pointer}tbody tr.click:hover{background:var(--soft)}
+tbody tr.click{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}tbody tr.click:hover{background:var(--soft)}@media(hover:none){tbody tr.click:hover{background:transparent}tbody tr.click:active{background:var(--soft)}}
+.panel{-webkit-user-select:text;user-select:text}.ov{-webkit-tap-highlight-color:transparent}
 .empty{padding:40px 20px;text-align:center;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:14px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
 .form{display:grid;gap:14px;max-width:760px}
@@ -466,7 +467,7 @@ Services connus : ${svcs}. Si un champ est absent, mets une chaîne vide ou null
 }
 
 /* ---------- Détail ---------- */
-function openEx(id){const e=S.exps.find(x=>x.id===id);if(!e)return;const st=nextStep(e);const why=blockReason(e,st);S.panel=null;
+function openEx(id){const e=S.exps.find(x=>x.id===id);if(!e)return;try{getSelection()?.removeAllRanges()}catch(_){}const st=nextStep(e);const why=blockReason(e,st);S.panel=null;
  const hist=(e.history||[]).slice().sort((a,b)=>a.at-b.at);
  const done=hist.map(h=>`<li class="${h.kind==='reject'?'r':''}"><b>${h.kind==='reject'?'Rejetée à l’étape « '+esc(STEPS[h.step-1]?.label)+' »':h.kind==='edit'?'Fiche modifiée':h.kind==='reopen'?'Corrigée et renvoyée dans le circuit':h.kind==='late'?'Réouverte : livraison finalement reçue':esc(STEPS[h.step-1]?.done)}</b><small>${fmtT(h.at)} · ${esc(nm(h.by))}</small>${h.comment?`<small>${esc(h.comment)}</small>`:''}</li>`).join('');
  const rest=closed(e)?'':STEPS.slice(e.step).map(s=>`<li class="todo"><span style="color:var(--mute)">${esc(s.label)} (${esc(who(s))})</span></li>`).join('');
@@ -785,6 +786,8 @@ function vSet(){const s=set();const c=s.code,L=s.label;
 }
 
 /* ---------- clics globaux ---------- */
+/* Panneau ouvert : le texte de la liste derrière ne peut plus être sélectionné (évite la bande bleue sur mobile) */
+document.addEventListener('selectstart',e=>{const t=e.target&&e.target.nodeType===3?e.target.parentElement:e.target;if($('#layer .panel')&&!(t&&t.closest&&t.closest('.panel')))e.preventDefault()});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-open],[data-adv],[data-rej],[data-close],[data-notify],[data-inform],[data-lbl],[data-edit],[data-move],[data-reopen],[data-late-acq],[data-late]');if(!t)return;
  if(t.hasAttribute('data-close')){if(t.classList.contains('ov')&&e.target!==t)return;closeLayer();return}
  e.preventDefault();

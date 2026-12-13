@@ -25,10 +25,15 @@
       () => (!navigator.onLine && stored()) ? done(stored()) : showLogin());
     sb.auth.onAuthStateChange((ev, s) => {
       if (ev === 'SIGNED_IN' && s && !session) done(s);
-      if (ev === 'SIGNED_OUT') location.reload();
+      if (ev === 'SIGNED_OUT') { purgeCache(); location.reload(); }
       if (ev === 'PASSWORD_RECOVERY') askNewPassword();
     });
   });
+
+  /* À la déconnexion : on efface de l'appareil les copies de données (expressions, noms…). Les envois en attente (file, fichiers, correspondances de codes) sont gardés pour partir à la prochaine connexion. */
+  function purgeCache() {
+    try { const pre = 'celia:' + (session?.user?.id || 'x') + ':'; Object.keys(localStorage).filter(k => k.startsWith(pre) && !/:(out|files|map)$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (_) {}
+  }
 
   function gateEl() {
     let g = document.getElementById('celia-gate');

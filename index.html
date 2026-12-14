@@ -321,13 +321,13 @@ async function showReport(id,quiet){const box=()=>{let b=$('#rapport');if(!b){b=
  <div class="rploc">Aujourd’hui, cet équipement se trouve au service <b style="color:inherit">${esc(loc)}</b>. Son code est affiché en bas de cette page.</div></div>
  <div class="rpc"><small>Code équipement</small><div class="rpcode">${codeBreaks(r.code)}</div></div></article>
  <div class="rpa">${S.ready&&S.exps.some(x=>x.id===id)?`<button class="btn pri" data-rpopen="${esc(id)}">Ouvrir la fiche complète</button>`:''}${S.ready?'<button class="btn" data-rpprint>Imprimer / PDF</button>':''}${S.ready?'<button class="btn" data-rpclose>Fermer</button>':`<button class="btn pri" data-rplogin="${esc(id)}">Se connecter pour voir tout l’historique</button>`}</div>${S.ready?'':'<p class="note" style="text-align:center;max-width:640px;margin:12px auto 0">Vous pouvez lire cette page sans compte. Les noms des personnes et l’historique complet sont réservés aux utilisateurs connectés.</p>'}`}
-function reportHash(){const h=location.hash.slice(1);if(h.startsWith('rapport-'))showReport(h.slice(8));else if(h.startsWith('fiche-')&&!S.ready)showReport(h.slice(6),true)}
+function reportHash(){const h=location.hash.slice(1);if(h.startsWith('rapport-')){const id=h.slice(8);if(S.ready&&S.exps.some(e=>e.id===id)){$('#rapport')?.remove();location.hash='#fiche-'+id;return}showReport(id)}else if(h.startsWith('fiche-')&&!S.ready)showReport(h.slice(6),true)}
 document.addEventListener('click',ev=>{if(ev.target.closest('[data-rpprint]')){window.print();return}const t=ev.target.closest('[data-rpclose],[data-rpopen],[data-rplogin]');if(!t)return;$('#rapport')?.remove();
  if(t.hasAttribute('data-rplogin')){S.rpAfterLogin=t.dataset.rplogin;return}
  if(t.hasAttribute('data-rpopen')){const id=t.dataset.rpopen;if(location.hash==='#fiche-'+id){if(S.ready)openEx(id)}else location.hash='#fiche-'+id}else if(location.hash.startsWith('#rapport-'))history.replaceState(null,'',location.pathname+location.search)});
 addEventListener('hashchange',()=>{if(location.hash.startsWith('#rapport-'))reportHash()});
 reportHash();
-function ficheHash(){const h=location.hash.slice(1);if(S.rpAfterLogin){const id=S.rpAfterLogin;S.rpAfterLogin=null;showReport(id);return}if(h.startsWith('rapport-')&&$('#rapport'))showReport(h.slice(8),true);if(h.startsWith('fiche-')&&S.ready){const id=h.slice(6);if(S.exps.some(e=>e.id===id))openEx(id);else toast('Fiche introuvable ou non accessible')}}
+function ficheHash(){const h=location.hash.slice(1);if(S.rpAfterLogin){const id=S.rpAfterLogin;S.rpAfterLogin=null;showReport(id);return}if(h.startsWith('rapport-')){const id=h.slice(8);if(S.exps.some(e=>e.id===id)){$('#rapport')?.remove();location.hash='#fiche-'+id;return}if($('#rapport'))showReport(id,true)}if(h.startsWith('fiche-')&&S.ready){const id=h.slice(6);if(S.exps.some(e=>e.id===id))openEx(id);else toast('Fiche introuvable ou non accessible')}}
 addEventListener('hashchange',()=>{if(S.ready){render();ficheHash()}});
 
 /* ---------- À traiter ---------- */
@@ -402,7 +402,7 @@ function vNew(){
  wireSvc($('#main'));
  $('#fNew').onsubmit=async e=>{e.preventDefault();const fd=Object.fromEntries(new FormData(e.target));const x=clean(fd);const miss=checkMiss(x);if(miss){toast('À compléter : '+miss);return}
   const pj=e.target.pj?.files?.[0];let pdf=null;if(pj){try{const as=await claude.use('assets');if(as){const r=await as.upload(pj);pdf={id:r.id,name:pj.name}}else toast('Pièce jointe non enregistrée : envoi de fichiers non autorisé pour votre accès')}catch(_){toast('Pièce jointe non enregistrée')}}
-  await createExps([x],'',pdf?{pdf}:{});e.target.reset();toast(demOnly()?'Demande envoyée à la gestion':'Expression enregistrée')};
+  await createExps([x],'',pdf?{pdf}:{});e.target.reset();toast(demOnly()?'Demande envoyée à la gestion':'Expression enregistrée');location.hash=demOnly()?'#suivi':techOnly()?'#equipements':'#a-traiter'};
  if(imp?.rows){document.querySelectorAll('[data-i]').forEach(el=>el.oninput=el.onchange=()=>{const r=imp.rows[+el.dataset.i];r[el.name]=el.value;if(el.name==='serviceName'){r.serviceId=findSvc(el.value)?.id||'';el.classList.toggle('miss',!r.serviceId)}else el.classList.toggle('miss',!el.value)});
   document.querySelectorAll('[data-keep]').forEach(el=>el.onchange=()=>{imp.rows[+el.dataset.keep].keep=el.checked});
   $('#cancelImp').onclick=()=>{S.imp=null;render()};
@@ -509,7 +509,7 @@ async function advance(id,extra={},comment=''){
 function askAdvance(id){const e=S.exps.find(x=>x.id===id);const st=nextStep(e);if(!st)return;
  if(st.n===N)return askClose(e);if(st.daf)return askDaf(e);
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fa"><h2 style="font-size:22px">${esc(st.btn)}</h2><p class="note">${esc(e.num)} · ${esc(e.designation)}</p><label>Commentaire (facultatif)<textarea name="c" rows="2"></textarea></label><div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">${esc(st.btn)}</button></div></form></div>`);
- $('#fa').onsubmit=async ev=>{ev.preventDefault();const c=new FormData(ev.target).get('c');if(await advance(id,{},String(c||'').trim())){closeLayer();toast('Étape enregistrée : '+st.done)}}}
+ $('#fa').onsubmit=async ev=>{ev.preventDefault();const c=new FormData(ev.target).get('c');if(await advance(id,{},String(c||'').trim())){closeLayer();toast('Étape enregistrée : '+st.done);if(!demOnly()&&!techOnly())location.hash='#a-traiter'}}}
 function askDaf(e){
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fd"><h2 style="font-size:22px">Enregistrer la décision de la DAF</h2><p class="note">${esc(e.num)} · ${esc(e.designation)} · ${fmtM(e.montant)}</p>
  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Décision portée sur le bon</legend><div class="chips"><label class="chip"><input type="radio" name="d" value="ok" checked> Bon pour accord</label><label class="chip"><input type="radio" name="d" value="ko"> Refus</label></div></fieldset>
@@ -518,7 +518,7 @@ function askDaf(e){
  <p class="note">En enregistrant l’accord, vous confirmez aussi la validation de la comptabilité et l’expression repart vers la gestion.</p><div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn daf" type="submit" id="dsub">Enregistrer l’accord</button></div></form></div>`);
  const f=$('#fd');f.onchange=()=>{const ko=f.d.value==='ko';$('#cl').firstChild.textContent=ko?'Motif du refus (obligatoire)':'Commentaire (facultatif)';f.c.required=ko;$('#dsub').textContent=ko?'Enregistrer le refus':'Enregistrer l\u2019accord'};
  f.onsubmit=async ev=>{ev.preventDefault();const ko=f.d.value==='ko',dt=f.dt.value,c=f.c.value.trim();if(ko&&!c)return;
-  if(!ko){if(await advance(e.id,{dafSignedAt:dt},('Signé par la DAF le '+fmtD(dt)+(c?'. '+c:'')))){closeLayer();toast('Accord DAF enregistré, renvoyée à la gestion')}return}
+  if(!ko){if(await advance(e.id,{dafSignedAt:dt},('Signé par la DAF le '+fmtD(dt)+(c?'. '+c:'')))){closeLayer();toast('Accord DAF enregistré, renvoyée à la gestion');if(!demOnly()&&!techOnly())location.hash='#a-traiter'}return}
   const x=await freshEx(e.id);const s2=nextStep(x);if(!s2||!s2.daf){toast('L\u2019expression a changé entre-temps.');closeLayer();return}const why=blockReason(x,s2);if(why){toast(why);return}const {id:_,...data}=x;
   await S.db.doc('expressions/'+e.id).set({...data,statut:'Rejeté',motif:'Refus de la DAF : '+c,dafSignedAt:dt,closedAt:Date.now(),history:[...(x.history||[]),{step:s2.n,by:actor(),at:Date.now(),comment:'Refus de la DAF signé le '+fmtD(dt)+'. '+c,kind:'reject'}]});closeLayer();toast('Refus de la DAF enregistré')}}
 function askReject(id){const e=S.exps.find(x=>x.id===id);const st=nextStep(e);
@@ -537,7 +537,7 @@ function askClose(e){const s=set();const isEq=e.nature===NATURES[0];const sv=svc
   const extra={statut:stt,closedAt:Date.now(),...(stt==='Acquis'?{acquiredAt:da,bl}:{})};
   if(isEq&&stt==='Acquis'){extra.lieu=String(fd.get('lieu')||'');extra.code=await nextCode(sv,extra.lieu,e.id);extra.destServiceId=e.serviceId;if(S.codePend){extra.pend=[S.codePend];S.codePend=null}}
   const cm=(stt==='Acquis'?'Marquée Acquis, livrée le '+fmtD(da)+', bordereau de livraison n° '+bl:'Marquée Non acquis')+(extra.code?'. Code attribué : '+extra.code:'')+(fd.get('c')?'. '+String(fd.get('c')).trim():'');
-  if(await advance(e.id,extra,cm)){closeLayer();toast(extra.pend?'Acquis. Le code équipement définitif sera attribué au retour du réseau.':extra.code?'Acquis. Code attribué : '+extra.code:'Statut enregistré : '+stt)}}}
+  if(await advance(e.id,extra,cm)){closeLayer();toast(extra.pend?'Acquis. Le code équipement définitif sera attribué au retour du réseau.':extra.code?'Acquis. Code attribué : '+extra.code:'Statut enregistré : '+stt);if(!demOnly()&&!techOnly())location.hash='#a-traiter'}}}
 function askReopen(id){const e=S.exps.find(x=>x.id===id);
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fro" style="width:min(760px,96vw)"><h2 style="font-size:22px">Corriger et renvoyer</h2><p class="note">Motif du rejet : ${esc(e.motif||'—')}</p><div class="grid2">${fieldsHTML(e)}</div><label>Ce qui a été corrigé (obligatoire)<textarea name="why" rows="2" required></textarea></label><p class="note">L’expression repart à l’étape « Validation gestion ». Son historique est conservé.</p><div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">Renvoyer</button></div></form></div>`);wireSvc($('#fro'));
  $('#fro').onsubmit=async ev=>{ev.preventDefault();const fd=Object.fromEntries(new FormData(ev.target));const x=clean(fd);const m=checkMiss(x);if(m){toast('À compléter : '+m);return}const why=String(fd.why||'').trim();if(!why)return;

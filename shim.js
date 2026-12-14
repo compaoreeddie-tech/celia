@@ -17,6 +17,7 @@
       if (navigator.onLine) data = (await sb.from('profiles').select('*').eq('id', s.user.id).maybeSingle().then(r => r, () => ({}))).data;
       if (data) lsSet('profile', data); else data = lsGet('profile', null);
       profile = data || { id: s.user.id, full_name: s.user.email, is_admin: false };
+      if (profile.is_vendor) { location.replace('https://compaoreeddie-tech.github.io/celia-saas/'); return; }
       hideGate(); addLogout(); resolve(); status(); setTimeout(flush, 1500);
       if (s.user.user_metadata?.must_change) askNewPassword('Première connexion : choisissez votre propre mot de passe.');
     };

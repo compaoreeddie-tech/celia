@@ -174,7 +174,8 @@ const URG=['Normale','Urgente','Très urgente'];
 const urgRank=e=>Math.max(0,URG.indexOf(e.urgence));
 const urgPill=e=>urgRank(e)?` <span class="pill ko">${esc(e.urgence)}</span>`:'';
 const STATUTS=['En cours','Acquis','Non acquis','Rejeté'];
-const DEF={services:[],users:{},code:{blocks:[{k:'PREFIX',on:false},{k:'SERVICE',on:true},{k:'LIEU',on:true},{k:'ANNEE',on:true},{k:'NUM',on:true}],prefix:'',sep:'-',digits:4,global:false},
+const DEF_TYPES=[{name:'Téléphone',abbr:'TELEP',subs:[{name:'Android',abbr:'ANDR'},{name:'iPhone',abbr:'IPHO'},{name:'Fixe',abbr:'FIXE'}]},{name:'Ordinateur',abbr:'ORDI',subs:[{name:'Portable',abbr:'PORT'},{name:'Bureau',abbr:'BURE'}]},{name:'Imprimante',abbr:'IMPR',subs:[]},{name:'Mobilier',abbr:'MOBI',subs:[]},{name:'Matériel médical',abbr:'MEDI',subs:[]},{name:'Autre',abbr:'AUTR',subs:[]}];
+const DEF={services:[],users:{},types:DEF_TYPES,code:{v:2,blocks:[{k:'PREFIX',on:true},{k:'SERVICE',on:true},{k:'TYPE',on:true},{k:'LIEU',on:false},{k:'ANNEE',on:false},{k:'NUM',on:true},{k:'DATE',on:true}],prefix:'',sep:'_',digits:1,global:false},
  label:{org:'',format:'a4',showDesig:true,showService:true,showDate:true},kpi:{valid:['Acquis','Non acquis'],objectif:80,relance:3},sod:true};
 let __a=null;try{__a=sessionStorage.getItem('actAs')||null}catch(_){}
 let __snd=true;try{__snd=localStorage.getItem('sound')!=='0'}catch(_){}
@@ -188,7 +189,7 @@ const fmtD=s=>{if(!s)return '—';const [y,m,d]=String(s).slice(0,10).split('-')
 const fmtT=t=>{if(!t)return '—';const d=new Date(t);return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} à ${pad(d.getHours())}h${pad(d.getMinutes())}`};
 const days=ms=>ms/864e5;
 const set=()=>{const base=S.settings?.services||[];const ids=new Set(base.map(v=>v.id));return {...setRaw(),services:[...base,...(S.extraSvc||[]).filter(v=>!ids.has(v.id))]}};
-const setRaw=()=>({...DEF,...(S.settings||{}),code:{...DEF.code,...(S.settings?.code||{})},label:{...DEF.label,...(S.settings?.label||{})},kpi:{...DEF.kpi,...(S.settings?.kpi||{})}});
+const setRaw=()=>({...DEF,...(S.settings||{}),code:S.settings?.code?.v===2?{...DEF.code,...S.settings.code}:{...DEF.code,prefix:S.settings?.code?.prefix||'',global:!!S.settings?.code?.global},types:(S.settings?.types?.length?S.settings.types:DEF_TYPES),label:{...DEF.label,...(S.settings?.label||{})},kpi:{...DEF.kpi,...(S.settings?.kpi||{})}});
 const svc=id=>set().services.find(s=>s.id===id);
 const svcName=id=>svc(id)?.name||'—';
 const realAdmin=()=>S.owner||(set().users?.[S.uid]?.roles||[]).includes('admin');
@@ -259,7 +260,8 @@ function render(fromData){
  const v=view(),r=[...myRoles()];if(v!=='parametres')S.svEdit=null;
  const tu=testUser(),tus=set().testUsers||[];const covering=Object.entries(set().users||{}).filter(([k,u])=>!tu&&k!==S.uid&&u.delegate===S.uid&&u.absentUntil>=today());
  const pn=set().users?.[S.uid]?.name||S.names[S.uid]||'';const rl=r.filter(x=>!(tu&&x==='admin')).map(x=>esc(ROLES[x])).join(' · ')||'Aucun rôle attribué';
- $('#who').innerHTML=`<button id="prof" class="profbtn" aria-haspopup="true" aria-expanded="${S.profOpen?'true':'false'}" aria-controls="profmenu"><span class="av" aria-hidden="true">${esc((pn.trim()[0]||'?').toUpperCase())}</span><span class="pn">Profil</span><span aria-hidden="true">▾</span></button><div id="profmenu" class="profmenu" role="menu" ${S.profOpen?'':'hidden'}><div class="pm-id"><b>${esc(pn)}</b><div class="pm-roles">${tu?'<span class="pill ko" style="background:var(--coral);color:#fff">Mode test</span> ':''}${rl}</div>${covering.length?`<div class="pm-roles">Suppléant de ${covering.map(([k,u])=>esc(nm(k))+' jusqu’au '+fmtD(u.absentUntil)).join(', ')}</div>`:''}</div><button id="snd" class="btn sm" role="menuitem" aria-pressed="${S.sound?'true':'false'}">${S.sound?'Son activé':'Son coupé'}</button><button id="thm" class="btn sm" role="menuitem">${themeDark()?'☀ Mode clair':'☾ Mode sombre'}</button><button id="logout" class="btn sm bad" role="menuitem">Se déconnecter</button></div>`;
+ $('#who').innerHTML=`<button id="refr" class="profbtn" type="button" title="Actualiser CELIA" aria-label="Actualiser">⟳<span class="pn"> Actualiser</span></button><button id="prof" class="profbtn" aria-haspopup="true" aria-expanded="${S.profOpen?'true':'false'}" aria-controls="profmenu"><span class="av" aria-hidden="true">${esc((pn.trim()[0]||'?').toUpperCase())}</span><span class="pn">Profil</span><span aria-hidden="true">▾</span></button><div id="profmenu" class="profmenu" role="menu" ${S.profOpen?'':'hidden'}><div class="pm-id"><b>${esc(pn)}</b><div class="pm-roles">${tu?'<span class="pill ko" style="background:var(--coral);color:#fff">Mode test</span> ':''}${rl}</div>${covering.length?`<div class="pm-roles">Suppléant de ${covering.map(([k,u])=>esc(nm(k))+' jusqu’au '+fmtD(u.absentUntil)).join(', ')}</div>`:''}</div><button id="snd" class="btn sm" role="menuitem" aria-pressed="${S.sound?'true':'false'}">${S.sound?'Son activé':'Son coupé'}</button><button id="thm" class="btn sm" role="menuitem">${themeDark()?'☀ Mode clair':'☾ Mode sombre'}</button><button id="logout" class="btn sm bad" role="menuitem">Se déconnecter</button></div>`;
+ const rf=$('#refr');if(rf)rf.onclick=async()=>{rf.disabled=true;rf.textContent='…';try{if(navigator.serviceWorker){for(const r of await navigator.serviceWorker.getRegistrations())await r.update().catch(()=>{});for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister()}if(window.caches){for(const k of await caches.keys())if(k.startsWith('celia'))await caches.delete(k)}}catch(_){}location.reload()};
  const as=$('#actas');if(as)as.onchange=()=>{S.actAs=as.value||null;try{sessionStorage.setItem('actAs',S.actAs||'')}catch(_){}S.seen=null;render();watchNew(true)};
  const tb=$('#thm');if(tb)tb.onclick=()=>{const n=themeDark()?'light':'dark';document.documentElement.dataset.theme=n;try{localStorage.setItem('theme',n)}catch(_){}render(true)};
  const pb=$('#prof');if(pb)pb.onclick=ev=>{ev.stopPropagation();S.profOpen=!S.profOpen;$('#profmenu').hidden=!S.profOpen;pb.setAttribute('aria-expanded',S.profOpen?'true':'false')};
@@ -535,12 +537,12 @@ function askClose(e){const s=set();const isEq=e.nature===NATURES[0];const sv=svc
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fcl"><h2 style="font-size:22px">Enregistrer l’acquisition</h2><p class="note">${esc(e.num)} · ${esc(e.designation)}</p>
  <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;margin-bottom:6px">Le besoin a-t-il été acquis ?</legend><div class="chips"><label class="chip"><input type="radio" name="st" value="Acquis" checked> Acquis</label><label class="chip"><input type="radio" name="st" value="Non acquis"> Non acquis</label></div></fieldset>
  <div id="dacq" class="grid2"><label>N° du bordereau de livraison<input name="bl" placeholder="Ex. BL-2026-0153"></label><label>Date d’acquisition<input type="date" name="da" value="${today()}"></label></div>
- ${isEq?`<div id="eqz"><label>Lieu de destination de l’équipement${lieux.length?`<select name="lieu"><option value="">Aucun</option>${lieux.map(l=>`<option>${esc(l)}</option>`).join('')}</select>`:`<input name="lieu" placeholder="Ex. Salle 2">`}</label><p class="note">Un code équipement sera attribué : <b id="prev"></b></p></div>`:''}
+ ${isEq?`<div id="eqz"><label>Lieu de destination de l’équipement${lieux.length?`<select name="lieu"><option value="">Aucun</option>${lieux.map(l=>`<option>${esc(l)}</option>`).join('')}</select>`:`<input name="lieu" placeholder="Ex. Salle 2">`}</label><div class="grid2"><label>Type d’équipement<select name="typ">${(s.types||[]).map((t,i)=>`<option value="${i}" ${guessType(e,s)===i?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label><label>Sous-type<select name="sub"></select></label></div><p class="note">Un code équipement sera attribué : <b id="prev"></b></p></div>`:''}
  <label>Commentaire (facultatif)<textarea name="c" rows="2"></textarea></label><div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">Enregistrer</button></div></form></div>`);
- const f=$('#fcl');const upd=()=>{const fd=new FormData(f);$('#dacq').style.display=fd.get('st')==='Acquis'?'':'none';if(!isEq)return;$('#eqz').style.display=fd.get('st')==='Acquis'?'':'none';$('#prev').textContent=codeParts(s.code,sv,fd.get('lieu'),'?').join(s.code.sep)};upd();f.oninput=upd;
+ const f=$('#fcl');const upd=()=>{const fd=new FormData(f);$('#dacq').style.display=fd.get('st')==='Acquis'?'':'none';if(!isEq)return;$('#eqz').style.display=fd.get('st')==='Acquis'?'':'none';const ti=cInfo(s,fd,e);const sb=f.sub;if(sb.dataset.t!==String(fd.get('typ'))){const t=(s.types||[])[+fd.get('typ')];sb.dataset.t=String(fd.get('typ'));sb.innerHTML='<option value="">—</option>'+((t?.subs)||[]).map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}$('#prev').textContent=joinCode(codeParts(s.code,sv,fd.get('lieu'),'?',ti),s.code)};upd();f.oninput=upd;
  f.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(f);const stt=fd.get('st');const da=fd.get('da')||today();const bl=String(fd.get('bl')||'').trim();if(stt==='Acquis'&&!bl){toast('Saisissez le n° du bordereau de livraison');f.bl.focus();return}
   const extra={statut:stt,closedAt:Date.now(),...(stt==='Acquis'?{acquiredAt:da,bl}:{})};
-  if(isEq&&stt==='Acquis'){extra.lieu=String(fd.get('lieu')||'');extra.code=await nextCode(sv,extra.lieu,e.id);extra.destServiceId=e.serviceId;if(S.codePend){extra.pend=[S.codePend];S.codePend=null}}
+  if(isEq&&stt==='Acquis'){extra.lieu=String(fd.get('lieu')||'');const ti=cInfo(s,fd,e);extra.code=await nextCode(sv,extra.lieu,e.id,{...ti,date:da});extra.typeName=ti.type?.name||'';extra.subName=ti.sub?.name||'';extra.destServiceId=e.serviceId;if(S.codePend){extra.pend=[S.codePend];S.codePend=null}}
   const cm=(stt==='Acquis'?'Marquée Acquis, livrée le '+fmtD(da)+', bordereau de livraison n° '+bl:'Marquée Non acquis')+(extra.code?'. Code attribué : '+extra.code:'')+(fd.get('c')?'. '+String(fd.get('c')).trim():'');
   if(await advance(e.id,extra,cm)){closeLayer();toast(extra.pend?'Acquis. Le code équipement définitif sera attribué au retour du réseau.':extra.code?'Acquis. Code attribué : '+extra.code:'Statut enregistré : '+stt);if(!demOnly()&&!techOnly())location.hash='#a-traiter'}}}
 function askReopen(id){const e=S.exps.find(x=>x.id===id);
@@ -590,7 +592,7 @@ function askMove(id){const e=S.exps.find(x=>x.id===id);const s=set();
   await S.db.doc('expressions/'+id).set({...data,destServiceId:fd.get('s'),lieu:String(fd.get('l')||''),history:[...(cur.history||[]),{step:cur.step,by:actor(),at:Date.now(),kind:'edit',comment:'Destination : '+svcName(fd.get('s'))+(fd.get('l')?' · '+fd.get('l'):'')}]});closeLayer();toast('Destination mise à jour')}}
 
 /* ---------- Codes équipement ---------- */
-const BLK={PREFIX:'Préfixe fixe',SERVICE:'Abréviation du service',LIEU:'Lieu',ANNEE:'Année',NUM:'Numéro'};
+const BLK={PREFIX:'Organisation (préfixe fixe)',SERVICE:'Abréviation du service',TYPE:'Type et sous-type',LIEU:'Lieu',ANNEE:'Année',NUM:'Numéro dans le type',DATE:'Date d’acquisition (jj_mm_aaaa)'};
 function autoAbbr(name,list){const stop=new Set(['DE','DU','DES','LA','LE','LES','ET','EN','AU','AUX','POUR','SUR','L','D']);
  const w=String(name||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^A-Z0-9]+/).filter(x=>x&&!stop.has(x));if(w.length>1&&w[0]==='SERVICE')w.shift();if(!w.length)return '';
  // Au moins 3 lettres : un mot = ses 3 premières lettres (LAB, PHA) ; deux mots = 3 lettres du premier + initiale du second (MEDG) ; trois mots ou plus = initiales (DAF)
@@ -599,12 +601,24 @@ function autoAbbr(name,list){const stop=new Set(['DE','DU','DES','LA','LE','LES'
 const abbrOk=a=>(String(a||'').match(/[A-Z]/g)||[]).length>=3;
 const ABBR_MSG='L’abréviation doit contenir au moins 3 lettres, la plus parlante possible (ex. LAB pour Laboratoire, PHA pour Pharmacie).';
 const clip=v=>String(v||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Z0-9]/g,'');
-function codeParts(c,sv,lieu,num){const y=new Date().getFullYear();return c.blocks.filter(b=>b.on).map(b=>b.k==='PREFIX'?clip(c.prefix):b.k==='SERVICE'?clip(sv?.abbr||'SVC'):b.k==='LIEU'?clip(lieu):b.k==='ANNEE'?String(y):num==='?'?'#'.repeat(c.digits):String(num).padStart(c.digits,'0')).filter(Boolean)}
+const guessType=(e,s)=>{const d=String(e.designation||'').toLowerCase();const i=(s.types||[]).findIndex(t=>d.includes(String(t.name).toLowerCase())||(t.subs||[]).some(x=>d.includes(String(x.name).toLowerCase())));return i<0?0:i};
+function cInfo(s,fd,e){const t=(s.types||[])[+fd.get('typ')]||{};const sub=(t.subs||[])[fd.get('sub')===''||fd.get('sub')==null?-1:+fd.get('sub')]||null;return {type:t,sub,date:fd.get('da')||today()}}
+const dmy=d=>{const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'_'+m[2]+'_'+m[1]:''};
+const SAMPLE_INFO=()=>({type:{abbr:'TELEP'},sub:{abbr:'ANDR'},date:today()});
+const unmark=p=>p.replace(/^\u0001/,'');
+function joinCode(parts,c){return parts.map((p,i)=>(i?(p[0]==='\u0001'?'-':c.sep):'')+unmark(p)).join('')}
+function codeParts(c,sv,lieu,num,info){const y=new Date().getFullYear();info=info||SAMPLE_INFO();let prevTYPE=false;
+ return c.blocks.filter(b=>b.on).map(b=>{const k=b.k;let r;
+  if(k==='PREFIX')r=clip(c.prefix);else if(k==='SERVICE')r=clip(sv?.abbr||'SVC');else if(k==='LIEU')r=clip(lieu);else if(k==='ANNEE')r=String(y);
+  else if(k==='TYPE')r=[clip(info.type?.abbr||'EQ'),clip(info.sub?.abbr)].filter(Boolean).join('-');
+  else if(k==='DATE')r=dmy(info.date);
+  else r=(num==='?'?'#'.repeat(c.digits):String(num).padStart(c.digits,'0'))+'';
+  if(k==='NUM'&&prevTYPE&&r)r='\u0001'+r;prevTYPE=(k==='TYPE'&&!!r);return r}).filter(Boolean)}
 async function codeTaken(code,id){if(S.exps.some(x=>x.id!==id&&x.code===code))return true;return window.CELIA_codeTaken?await window.CELIA_codeTaken(code,id):false}
-async function nextCode(sv,lieu,id){const c=set().code;const key='eq:'+(c.global?'global':codeParts(c,sv,lieu,'?').filter(p=>!p.startsWith('#')).join(c.sep));
- try{for(let i=0;i<50;i++){const n=(await bump(key,1))+1;const code=codeParts(c,sv,lieu,n).join(c.sep);if(!(await codeTaken(code,id)))return code}throw new Error('Aucun code équipement libre trouvé. Vérifiez le format du code dans Paramètres.')}catch(err){if(!err?.offline)throw err}
- const parts=codeParts(c,sv,lieu,'?'),i=parts.findIndex(p=>/^#+$/.test(p)),tok='ATT'+uidGen().slice(-5).toUpperCase();
- const pre=parts.slice(0,i).map(p=>p+c.sep).join(''),suf=parts.slice(i+1).map(p=>c.sep+p).join('');
+async function nextCode(sv,lieu,id,info){const c=set().code;const kp=codeParts(c,sv,lieu,'?',{...info,date:''});const key='eq:'+(c.global?'global':joinCode(kp.filter(p=>!unmark(p).startsWith('#')),c));
+ try{for(let i=0;i<50;i++){const n=(await bump(key,1))+1;const code=joinCode(codeParts(c,sv,lieu,n,info),c);if(!(await codeTaken(code,id)))return code}throw new Error('Aucun code équipement libre trouvé. Vérifiez le format du code dans Paramètres.')}catch(err){if(!err?.offline)throw err}
+ const parts=codeParts(c,sv,lieu,'?',info),i=parts.findIndex(p=>/^#+$/.test(unmark(p))),tok='ATT'+uidGen().slice(-5).toUpperCase();
+ const pre=(i?joinCode(parts.slice(0,i),c)+(parts[i][0]==='\u0001'?'-':c.sep):''),suf=parts.slice(i+1).map(p=>c.sep+unmark(p)).join('');
  S.codePend={tok:pre+tok+suf,key,pre,suf,digits:c.digits};return pre+tok+suf}
 function qrSvg(t){if(typeof qrcode==='undefined')return '<span class="note">QR indisponible</span>';const q=qrcode(0,'M');q.addData(unescape(encodeURIComponent(t)));q.make();const n=q.getModuleCount();let p='';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))p+=`M${c} ${r}h1v1h-1z`;return `<svg viewBox="-2 -2 ${n+4} ${n+4}" aria-hidden="true"><rect x="-2" y="-2" width="${n+4}" height="${n+4}" fill="#fff"/><path d="${p}" fill="#000"/></svg>`}
 const APP_URL=location.origin+location.pathname;
@@ -632,12 +646,73 @@ async function labelsPdf(list){
  await save((list.length===1?'etiquette-'+list[0].code:'etiquettes-'+today())+'.pdf',doc.output('blob'))}
 async function save(name,blob){const d=await claude.use('downloads');if(!d){toast('Le téléchargement n’est pas disponible ici.');return}try{await d.save({filename:name,data:blob});}catch(e){toast('Téléchargement annulé')}}
 function vEq(){const list=S.exps.filter(e=>e.code).sort((a,b)=>(b.closedAt||0)-(a.closedAt||0));
- $('#main').innerHTML=`<h2>Équipements acquis</h2><p class="lead">${list.length} équipement${list.length>1?'s':''} codé${list.length>1?'s':''}. Cochez-en plusieurs pour télécharger une planche d’étiquettes à imprimer.</p>
+ const tabs=terrainOK()?`<div class="stabs" role="tablist" aria-label="Équipements"><button type="button" role="tab" data-eqtab="liste" aria-selected="${S.eqTab!=='terrain'}">Liste</button><button type="button" role="tab" data-eqtab="terrain" aria-selected="${S.eqTab==='terrain'}">Suivi terrain</button></div>`:'';
+ if(S.eqTab==='terrain'&&terrainOK()){vTerrain(tabs);return}
+ $('#main').innerHTML=`<h2>Équipements acquis</h2>${tabs}<p class="lead">${list.length} équipement${list.length>1?'s':''} codé${list.length>1?'s':''}. Cochez-en plusieurs pour télécharger une planche d’étiquettes à imprimer.</p>
  ${list.length?`<div class="bar"><button class="btn pri" id="pl" ${S.eqSel.size?'':'disabled'}>Télécharger ${S.eqSel.size||''} étiquette${S.eqSel.size>1?'s':''}</button><button class="btn" id="all">${list.every(e=>S.eqSel.has(e.id))?'Tout décocher':'Tout cocher'}</button></div>
- <table class="stack"><thead><tr><th></th><th>Code</th><th>Désignation</th><th>Destination</th><th>Acquis le</th><th>Expression</th></tr></thead><tbody>${list.map(e=>`<tr><td><input type="checkbox" style="width:22px;height:22px" data-sel="${esc(e.id)}" ${S.eqSel.has(e.id)?'checked':''} aria-label="Choisir ${esc(e.code)}"></td><td><b>${esc(e.code)}</b></td><td>${esc(e.designation)}</td><td>${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</td><td>${fmtD(e.acquiredAt)}</td><td><a href="#equipements" data-open="${esc(e.id)}">${esc(e.num)}</a></td></tr>`).join('')}</tbody></table>`
+ <table class="stack"><thead><tr><th></th><th>Code</th><th>Désignation</th><th>Destination</th><th>Acquis le</th><th>État</th><th>Expression</th></tr></thead><tbody>${list.map(e=>`<tr><td><input type="checkbox" style="width:22px;height:22px" data-sel="${esc(e.id)}" ${S.eqSel.has(e.id)?'checked':''} aria-label="Choisir ${esc(e.code)}"></td><td><b>${esc(e.code)}</b></td><td>${esc(e.designation)}</td><td>${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</td><td>${fmtD(e.acquiredAt)}</td><td>${etatPill(e)}</td><td><a href="#equipements" data-open="${esc(e.id)}">${esc(e.num)}</a></td></tr>`).join('')}</tbody></table>`
  :'<div class="empty">Aucun équipement codé pour l’instant. Un code est attribué quand une expression de nature Équipement est clôturée avec le statut Acquis.</div>'}`;
- document.querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{c.checked?S.eqSel.add(c.dataset.sel):S.eqSel.delete(c.dataset.sel);vEq()});
+ bindEqTabs();document.querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{c.checked?S.eqSel.add(c.dataset.sel):S.eqSel.delete(c.dataset.sel);vEq()});
  if(list.length){$('#all').onclick=()=>{if(list.every(e=>S.eqSel.has(e.id)))list.forEach(e=>S.eqSel.delete(e.id));else list.forEach(e=>S.eqSel.add(e.id));vEq()};$('#pl').onclick=()=>labelsPdf(list.filter(e=>S.eqSel.has(e.id)))}}
+
+/* ---------- Suivi terrain des équipements ---------- */
+const tD=v=>new Date(v).toLocaleDateString('fr-FR');
+const terrainOK=()=>!demOnly()&&(has('technique')||has('gestion')||has('comptabilite')||has('admin'));
+const ETATS={'En service':'ok','En panne':'bad','Hors service':'mute'};
+const etatOf=e=>e.etat||'En service';
+const etatPill=e=>{const t=etatOf(e);return `<span class="pill" style="${t==='En panne'?'background:#FDE2E0;color:#B3261E':t==='Hors service'?'background:#E5E5E5;color:#444':'background:var(--lime);color:#1B5E20'}">${esc(t)}</span>`};
+function bindEqTabs(){document.querySelectorAll('[data-eqtab]').forEach(b=>b.onclick=()=>{S.eqTab=b.dataset.eqtab;vEq()})}
+function findEquip(txt){const t=String(txt||'').trim();if(!t)return null;const m=t.match(/#(?:rapport|fiche)-([^&\s]+)/);const id=m?decodeURIComponent(m[1]):'';const up=clip(t);
+ return S.exps.find(e=>e.code&&(e.id===id||e.id===t||clip(e.code)===up))||null}
+function vTerrain(tabs){const eq=S.exps.filter(e=>e.code);
+ const pan=eq.filter(e=>etatOf(e)==='En panne'),hs=eq.filter(e=>etatOf(e)==='Hors service');
+ const ev=eq.flatMap(e=>(e.terrain||[]).map(x=>({...x,e}))).sort((a,b)=>b.at-a.at).slice(0,15);
+ $('#main').innerHTML=`<h2>Suivi terrain</h2>${tabs}<p class="lead">Scannez l’étiquette d’un équipement (ou saisissez son code) pour signaler une panne, noter une réparation, un contrôle ou un déplacement.</p>
+ <div class="bar"><button class="btn pri" id="tscan">Scanner un équipement</button><label>ou saisir le code<input id="tcode" list="tlist" placeholder="ex. PNDP-CAI-0001" autocomplete="off"></label><datalist id="tlist">${eq.map(e=>`<option value="${esc(e.code)}">${esc(e.designation||'')}</option>`).join('')}</datalist><button class="btn" id="tgo">Ouvrir</button></div>
+ <p class="note"><b>${pan.length}</b> en panne · <b>${hs.length}</b> hors service · ${eq.length} équipement${eq.length>1?'s':''} codé${eq.length>1?'s':''}</p>
+ ${pan.length?`<h3 style="margin:18px 0 8px">En panne</h3><table class="stack"><thead><tr><th>Code</th><th>Désignation</th><th>Lieu</th><th>Panne signalée</th><th></th></tr></thead><tbody>${pan.map(e=>{const l=(e.terrain||[]).filter(x=>x.type==='panne').pop();return `<tr><td><b>${esc(e.code)}</b></td><td>${esc(e.designation||'')}</td><td>${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</td><td>${l?esc(l.note||'')+' <span class="note">('+tD(l.at)+')</span>':''}</td><td><button class="btn" data-tact="${esc(e.id)}">Agir</button></td></tr>`}).join('')}</tbody></table>`:''}
+ <h3 style="margin:18px 0 8px">Dernières actions sur le terrain</h3>${ev.length?`<table class="stack"><thead><tr><th>Date</th><th>Équipement</th><th>Action</th><th>Détail</th></tr></thead><tbody>${ev.map(x=>`<tr><td>${tD(x.at)}</td><td><a href="#equipements" data-tact="${esc(x.e.id)}"><b>${esc(x.e.code)}</b></a> ${esc(x.e.designation||'')}</td><td>${esc(x.label||x.type)}</td><td>${esc(x.note||'')}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucune action sur le terrain pour l’instant.</div>'}`;
+ bindEqTabs();
+ const go=txt=>{const e=findEquip(txt);if(!e){toast('Aucun équipement ne correspond à ce code');return}terrainActions(e.id)};
+ $('#tgo').onclick=()=>go($('#tcode').value);$('#tcode').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();go($('#tcode').value)}};
+ $('#tscan').onclick=()=>scanCam(go);
+ document.querySelectorAll('[data-tact]').forEach(b=>b.onclick=ev=>{ev.preventDefault();terrainActions(b.dataset.tact)})}
+let __cam=null;
+function stopCam(){if(__cam){__cam.stop=true;try{__cam.stream?.getTracks().forEach(t=>t.stop())}catch(_){}__cam=null}}
+async function scanCam(done){
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><div class="modal form"><h2 style="font-size:22px">Scanner l’étiquette</h2><video id="cam" playsinline muted style="width:100%;max-height:50vh;background:#000;border-radius:12px"></video><p class="note" id="camn">Placez le QR code devant la caméra.</p><div class="acts"><button type="button" class="btn" data-close>Fermer</button></div></div></div>`);
+ const note=t=>{const n=$('#camn');if(n)n.textContent=t};
+ if(!('BarcodeDetector' in window)||!navigator.mediaDevices?.getUserMedia){note('Ce téléphone ne permet pas le scan dans l’application. Scannez avec l’appareil photo du téléphone (la page de rapport s’ouvre), ou saisissez le code.');return}
+ try{const det=new BarcodeDetector({formats:['qr_code']});const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});
+  const v=$('#cam');if(!v){stream.getTracks().forEach(t=>t.stop());return}
+  stopCam();const me=__cam={stream,stop:false};v.srcObject=stream;await v.play();
+  const tick=async()=>{if(me.stop||!$('#cam'))return stopCam();try{const r=await det.detect(v);if(r[0]?.rawValue){const txt=r[0].rawValue;stopCam();closeLayer();done(txt);return}}catch(_){}setTimeout(tick,250)};tick()
+ }catch(err){note('Caméra indisponible : autorisez l’accès à la caméra, ou saisissez le code.')}}
+function terrainActions(id){const e=S.exps.find(x=>x.id===id);if(!e)return;
+ const last=(e.terrain||[]).slice(-3).reverse();
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><div class="modal form"><h2 style="font-size:22px">${esc(e.code)}</h2><p>${esc(e.designation||'')} · ${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}<br>État : ${etatPill(e)}</p>
+ ${last.length?`<ul class="rptl" style="font-size:14px">${last.map(x=>`<li><span>${esc(x.label||x.type)}${x.note?' : '+esc(x.note):''}</span><span>${tD(x.at)}</span></li>`).join('')}</ul>`:''}
+ <div class="acts" style="flex-direction:column;align-items:stretch;gap:8px">
+ <button class="btn pri" data-ta="panne">Signaler une panne</button>
+ ${etatOf(e)!=='En service'?'<button class="btn" data-ta="repare">Remettre en service (réparé)</button>':''}
+ <button class="btn" data-ta="controle">Contrôle sur place</button>
+ <button class="btn" data-ta="deplace">Déplacer (service, lieu)</button>
+ ${etatOf(e)!=='Hors service'?'<button class="btn" data-ta="hs">Mettre hors service</button>':''}
+ <button class="btn" data-ta="rapport">Voir le rapport de l’équipement</button>
+ <button type="button" class="btn" data-close>Fermer</button></div></div></div>`);
+ document.querySelectorAll('[data-ta]').forEach(b=>b.onclick=()=>{const a=b.dataset.ta;if(a==='rapport'){closeLayer();showReport(id);return}if(a==='deplace'){closeLayer();askMove(id);return}terrainForm(id,a)})}
+function terrainForm(id,a){const e=S.exps.find(x=>x.id===id);
+ const T={panne:['Signaler une panne','Décrivez la panne','En panne','Panne signalée',true],repare:['Remise en service','Ce qui a été fait (réparation, pièce changée…)','En service','Remis en service',false],controle:['Contrôle sur place','Constat','','Contrôle',false],hs:['Mise hors service','Motif','Hors service','Mis hors service',true]}[a];
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="tf"><h2 style="font-size:22px">${esc(T[0])}</h2><p class="note">${esc(e.code)} · ${esc(e.designation||'')}</p>
+ ${a==='controle'?'<label>État constaté<select name="c"><option>Bon état</option><option>À surveiller</option><option>Défectueux</option></select></label>':''}
+ ${a==='panne'?'<label>Urgence<select name="u"><option>Normale</option><option>Urgente</option></select></label>':''}
+ <label>${esc(T[1])}<textarea name="n" rows="3" ${T[4]?'required':''}></textarea></label>
+ <div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">Enregistrer</button></div></form></div>`);
+ $('#tf').onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(ev.target);const cur=await freshEx(id);if(!cur)return;const {id:_,...data}=cur;
+  let note=String(fd.get('n')||'').trim();if(a==='panne'&&fd.get('u')==='Urgente')note='[URGENT] '+note;if(a==='controle')note=fd.get('c')+(note?' : '+note:'');
+  const ev1={type:a,label:T[3],note,at:Date.now(),by:actor()};
+  await S.db.doc('expressions/'+id).set({...data,...(T[2]?{etat:T[2]}:{}),terrain:[...(cur.terrain||[]),ev1],history:[...(cur.history||[]),{step:cur.step,by:actor(),at:ev1.at,kind:'edit',comment:T[3]+(note?' : '+note:'')}]});
+  closeLayer();toast(T[3]+' : '+cur.code);if(S.eqTab==='terrain')vEq()}}
 
 /* ---------- Indicateurs ---------- */
 function vKpi(){const k=S.k,s=set();
@@ -711,7 +786,7 @@ function vSet(){const s=set();const c=s.code,L=s.label;
  <div class="sec danger"><h2>Zone dangereuse</h2><div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn bad" id="reset">Repartir à zéro (jour du lancement)</button><span class="note">Efface toutes les expressions et remet les numéros à 1. Les services, rôles et réglages sont conservés.</span></div></div>
  <div class="sec"><h2>Format du code équipement</h2><div class="grid2"><div>${c.blocks.map((b,i)=>`<div class="blk"><input type="checkbox" style="width:20px;height:20px" data-b="${i}" ${b.on?'checked':''} aria-label="Inclure ${BLK[b.k]}"><span>${BLK[b.k]}</span><button class="btn sm" data-up="${i}" ${i?'':'disabled'} aria-label="Monter">↑</button><button class="btn sm" data-dn="${i}" ${i<c.blocks.length-1?'':'disabled'} aria-label="Descendre">↓</button></div>`).join('')}</div>
  <div class="form"><label>Préfixe fixe<input id="cpre" value="${esc(c.prefix)}" maxlength="10" placeholder="Ex. EQ"></label><label>Séparateur<select id="csep">${['-','/','.','_',''].map(x=>`<option value="${x}" ${c.sep===x?'selected':''}>${x||'aucun'}</option>`).join('')}</select></label>
- <label>Nombre de chiffres du numéro<input type="number" id="cdig" min="2" max="8" value="${c.digits}"></label><label class="chip"><input type="checkbox" id="cglob" ${c.global?'checked':''}> Numérotation unique pour tous les services</label>
+ <label>Nombre de chiffres du numéro<input type="number" id="cdig" min="1" max="8" value="${c.digits}"></label><label>Types et sous-types (une ligne par type : Nom | ABRÉVIATION | Sous-type=ABRÉV, Sous-type=ABRÉV)<textarea id="ctypes" rows="6">${esc((set().types||[]).map(t=>t.name+' | '+t.abbr+(t.subs?.length?' | '+t.subs.map(x=>x.name+'='+x.abbr).join(', '):'')).join('\n'))}</textarea></label><label class="chip"><input type="checkbox" id="cglob" ${c.global?'checked':''}> Numérotation unique pour tous les services</label>
  <div>Aperçu : <span class="codebox" id="cprev"></span></div><p class="note">Un code attribué ne change jamais, même si le format change ensuite. Fixez le nombre de chiffres dès le départ.</p><button class="btn pri" id="csave">Enregistrer le format</button></div></div></div>
  <div class="sec"><h2>Étiquette</h2><div class="grid2"><div class="form"><label>Nom de la structure (en tête d’étiquette)<input id="lorg" value="${esc(L.org)}"></label>
  <label>Format<select id="lfmt"><option value="a4" ${L.format==='a4'?'selected':''}>Planche A4, 24 étiquettes 63,5 × 33,9 mm</option><option value="single" ${L.format==='single'?'selected':''}>Étiquette seule 50 × 25 mm (imprimante à étiquettes)</option></select></label>
@@ -786,15 +861,15 @@ function vSet(){const s=set();const c=s.code,L=s.label;
   b.disabled=true;b.textContent='Effacement…';try{for(const e of S.exps)await S.db.doc('expressions/'+e.id).delete();await S.db.doc('config/counters').set({});toast('Application remise à zéro')}catch(err){toast('Effacement interrompu : '+(err?.message||err))}render()};
  /* code */
  const cc={...c,blocks:c.blocks.map(b=>({...b}))};
- const prev=()=>{cc.prefix=$('#cpre').value;cc.sep=$('#csep').value;cc.digits=Math.min(8,Math.max(2,+$('#cdig').value||4));cc.global=$('#cglob').checked;$('#cprev').innerHTML=codeBreaks(codeParts(cc,ex,'SALLE2',42).join(cc.sep))||'—'};prev();
+ const prev=()=>{cc.prefix=$('#cpre').value;cc.sep=$('#csep').value;cc.digits=Math.min(8,Math.max(1,+$('#cdig').value||1));cc.global=$('#cglob').checked;$('#cprev').innerHTML=codeBreaks(joinCode(codeParts(cc,ex,'SALLE2',42),cc))||'—'};prev();
  ['#cpre','#csep','#cdig','#cglob'].forEach(i=>$(i).oninput=$(i).onchange=prev);
  document.querySelectorAll('[data-b]').forEach(el=>el.onchange=()=>{cc.blocks[+el.dataset.b].on=el.checked;prev()});
- const mv=(i,d)=>{const b=cc.blocks;[b[i],b[i+d]]=[b[i+d],b[i]];saveSet({code:cc})};
+ const mv=(i,d)=>{const b=cc.blocks;[b[i],b[i+d]]=[b[i+d],b[i]];saveSet({code:{...cc,v:2}})};
  document.querySelectorAll('[data-up]').forEach(el=>el.onclick=()=>mv(+el.dataset.up,-1));document.querySelectorAll('[data-dn]').forEach(el=>el.onclick=()=>mv(+el.dataset.dn,1));
- $('#csave').onclick=()=>{prev();if(!cc.blocks.find(b=>b.k==='NUM').on&&!confirmNum())return;saveSet({code:cc})};
+ $('#csave').onclick=()=>{prev();if(!cc.blocks.find(b=>b.k==='NUM').on&&!confirmNum())return;const types=$('#ctypes').value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(r=>r[0]).map(r=>({name:r[0],abbr:clip(r[1]||r[0]).slice(0,6)||'EQ',subs:(r[2]||'').split(',').map(x=>x.split('=').map(y=>y.trim())).filter(x=>x[0]).map(x=>({name:x[0],abbr:clip(x[1]||x[0]).slice(0,5)}))}));saveSet({code:{...cc,v:2},types:types.length?types:DEF_TYPES})};
  function confirmNum(){toast('Le numéro doit rester dans le code pour qu’il soit unique.');return false}
  /* label */
- const lp=()=>{const o={org:$('#lorg').value,showDesig:$('#ld').checked,showService:$('#ls').checked,showDate:$('#lt').checked};const code=codeParts(cc,ex,'SALLE2',42).join(cc.sep);
+ const lp=()=>{const o={org:$('#lorg').value,showDesig:$('#ld').checked,showService:$('#ls').checked,showDate:$('#lt').checked};const code=joinCode(codeParts(cc,ex,'SALLE2',42),cc);
   $('#lprev').innerHTML=qrSvg(APP_URL+'#rapport-exemple')+`<div style="font-size:12px;line-height:1.35;flex:1;min-width:0;overflow-wrap:anywhere">${o.org?`<div>${esc(o.org)}</div>`:''}<div style="font-weight:700;font-size:15px">${codeBreaks(code)}</div>${o.showDesig?'<div>Ordinateur portable</div>':''}${o.showService?`<div>${esc(s.services[0]?.name||'Service')}</div>`:''}${o.showDate?`<div>Acquis le ${fmtD(today())}</div>`:''}</div>`;return o};lp();
  ['#lorg','#ld','#ls','#lt'].forEach(i=>$(i).oninput=$(i).onchange=lp);
  $('#lsave').onclick=()=>saveSet({label:{...lp(),format:$('#lfmt').value}});

@@ -284,7 +284,7 @@ function watchNew(reset){const mine=new Set([...todo(),...(is('gestion')?S.exps.
  if(reset||!S.seen){S.seen=mine;return}const fresh=[...mine].filter(k=>{if(S.seen.has(k))return false;const e=S.exps.find(x=>x.id===k.split(':')[0]);const h=(e?.history||[]).slice(-1)[0];return !h||h.by!==actor()});S.seen=mine;
  if(fresh.length){beep();const e=S.exps.find(x=>x.id===fresh[0].split(':')[0]);toast((fresh.length>1?fresh.length+' nouvelles expressions à traiter':'Nouvelle expression à traiter')+(e?' : '+e.num+' · '+e.designation:''))}}
 /* ---------- navigation ---------- */
-const VIEWS=[['a-traiter','À traiter'],['suivi','Suivi'],['nouvelle','Nouvelle expression',['gestion','technique','demandeur']],['acquisitions','Attente d’acquisition','gestion'],['indicateurs','Indicateurs'],['equipements','Équipements'],['parametres','Paramètres','admin']];
+const VIEWS=[['a-traiter','À traiter'],['suivi','Suivi'],['nouvelle','Nouvelle expression',['gestion','technique','demandeur']],['acquisitions','Attente d’acquisition','gestion'],['bons','Bons de réception',['gestion','compta','daf','admin']],['indicateurs','Indicateurs'],['equipements','Équipements'],['parametres','Paramètres','admin']];
 /* Service technique seul : transmettre un fichier, suivre ses transmissions, étiquettes des équipements */
 const techOnly=()=>(is('technique')||is('demandeur'))&&!['gestion','compta','daf','admin'].some(r=>myRoles().has(r));
 const demOnly=()=>techOnly()&&!is('technique');
@@ -318,7 +318,7 @@ function render(fromData){
  $('#nav').innerHTML=VIEWS.filter(allowed).sort((a,b)=>techOnly()?techViews().indexOf(a[0])-techViews().indexOf(b[0]):0).map(x=>`<a href="#${x[0]}" class="${x[0]===v?'on':''}">${viewLabel(x)}${x[0]==='a-traiter'&&n?`<span class="badge">${n}</span>`:''}${x[0]==='acquisitions'&&na?`<span class="badge" style="background:var(--lime);color:#1B5E20">${na}</span>`:''}${x[0]==='equipements'&&np?`<span class="badge" title="${np} équipement${np>1?'s':''} en panne">${np}</span>`:''}</a>`).join('');
  const home=techOnly()?'nouvelle':'a-traiter';S.trail=S.trail||[];if(S.trail[S.trail.length-1]!==v)S.trail.push(v);if(S.trail.length>30)S.trail.shift();
  if(fromData&&(v==='nouvelle'||v==='parametres')){backBar(v,home);return}
- ({acquisitions:vAcq,'a-traiter':vTodo,suivi:vSuivi,nouvelle:vNew,indicateurs:vKpi,equipements:vEq,parametres:vSet})[v]();
+ ({bons:vBons,acquisitions:vAcq,'a-traiter':vTodo,suivi:vSuivi,nouvelle:vNew,indicateurs:vKpi,equipements:vEq,parametres:vSet})[v]();
  backBar(v,home);
 }
 /* Bouton retour : en haut à gauche de chaque écran, sauf l'écran d'accueil. Il revient à l'écran précédent. */
@@ -873,6 +873,32 @@ document.addEventListener('click',ev=>{const t=ev.target.closest&&ev.target.clos
  if(t.hasAttribute('data-panne')){const rp=$('#rapport');if(rp){rp.remove();if(location.hash.startsWith('#rapport-'))history.replaceState(null,'','#suivi')}terrainForm(t.dataset.panne,'panne');return}
  if(t.hasAttribute('data-bon')){bonReception(t.dataset.bon);return}
  const id=t.dataset.recv;const rp=$('#rapport');if(rp){rp.remove();if(location.hash.startsWith('#rapport-'))history.replaceState(null,'','#suivi')}askReception(id)},true);
+
+/* ---------- Bons de réception finaux (gestion, comptabilité, DAF) ---------- */
+const bonsList=()=>S.exps.filter(e=>e.reception).sort((a,b)=>(b.reception.at||0)-(a.reception.at||0));
+const who2=e=>e.reception.name||nm(e.reception.by);
+function bonsPdf(list,fname){if(!window.jspdf){toast('Le module PDF n’a pas pu se charger.');return}
+ const {jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),o=(set().label?.org||'').replace(/’/g,"'"),T=t=>String(t==null?'':t).replace(/[’‘]/g,"'").replace(/[“”]/g,'"');
+ list.forEach((e,i)=>{if(i)doc.addPage();const r=e.reception;
+  doc.setFillColor(46,125,50);doc.rect(0,0,210,26,'F');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('BON DE RÉCEPTION',14,16);doc.setFontSize(10);doc.setFont('helvetica','normal');doc.text(T(o||'CELIA'),196,16,{align:'right'});
+  doc.setTextColor(17);let y=42;
+  [['N° d\'expression',e.num],['Désignation',e.designation],['Code équipement',e.code||''],['Service destinataire',svcName(e.destServiceId||e.serviceId)],['Fournisseur',e.fournisseur||''],['Bordereau de livraison',e.bl||''],['Date d\'acquisition',fmtD(e.acquiredAt)]].forEach(([k,v])=>{doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(T(k),14,y);doc.setFont('helvetica','normal');doc.text(doc.splitTextToSize(T(v)||'—',120),70,y);y+=9});
+  y+=4;doc.setDrawColor(190);doc.line(14,y,196,y);y+=10;
+  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text(r.ok?'Réception conforme':'RÉCEPTION NON CONFORME',14,y);y+=9;
+  doc.setFont('helvetica','normal');doc.setFontSize(11);doc.text('Réceptionné par : '+T(who2(e)),14,y);y+=7;doc.text('Le : '+new Date(r.at).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}),14,y);y+=7;
+  if(r.note){const l=doc.splitTextToSize('Remarque : '+T(r.note),180);doc.text(l,14,y);y+=l.length*6}
+  y+=6;doc.setFont('helvetica','bold');doc.text('Signature du service demandeur',14,y);y+=4;
+  if(r.sig){try{const ip=doc.getImageProperties(r.sig),h=Math.min(45,80*ip.height/ip.width);doc.addImage(r.sig,'PNG',14,y,80,h);doc.rect(14,y,80,h)}catch(_){doc.setFont('helvetica','italic');doc.text('(signature illisible)',14,y+8)}}
+  else{doc.setFont('helvetica','italic');doc.setFontSize(10);doc.text('Confirmation électronique depuis le compte de '+T(who2(e))+'.',14,y+8)}
+  doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120);doc.text('Bon généré par CELIA le '+new Date().toLocaleDateString('fr-FR')+' · page '+(i+1)+'/'+list.length,105,288,{align:'center'});doc.setTextColor(17)});
+ const b=doc.output('blob');save(fname,b)}
+function vBons(){const list=bonsList(),att=S.exps.filter(e=>e.statut==='Acquis'&&!e.reception).length;
+ resolveNames(list.map(e=>e.reception.by));
+ $('#main').innerHTML=`<h2>Bons de réception</h2><p class="lead">Les réceptions confirmées par les services demandeurs, avec leur signature. Le PDF regroupe tous les bons, un par page, et se met à jour à chaque téléchargement.</p>
+ <div class="bar"><button class="btn pri" id="bpall" ${list.length?'':'disabled'}>Télécharger le PDF de tous les bons (${list.length})</button><span class="note" style="align-self:center">${att} en attente de confirmation</span></div>
+ ${list.length?`<table class="stack"><thead><tr><th>N°</th><th>Désignation</th><th>Service</th><th>Réceptionné par</th><th>Date</th><th>Résultat</th><th>Signature</th><th></th></tr></thead><tbody>${list.map(e=>`<tr><td><a href="#suivi" data-open="${esc(e.id)}">${esc(e.num)}</a></td><td>${esc(e.designation||'')}${e.code?'<br><span class="note">'+esc(e.code)+'</span>':''}</td><td>${esc(svcName(e.destServiceId||e.serviceId))}</td><td>${esc(who2(e))}</td><td>${tD(e.reception.at)}</td><td><span class="pill ${e.reception.ok?'ok':'ko'}">${e.reception.ok?'Conforme':'Non conforme'}</span></td><td>${e.reception.sig?`<img alt="Signature" src="${esc(e.reception.sig)}" style="height:38px;background:#fff;border:1px solid var(--line);border-radius:6px">`:'<span class="note">Électronique</span>'}</td><td><button class="btn sm" data-bonpdf="${esc(e.id)}">PDF</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucune réception confirmée pour l’instant.</div>'}`;
+ if($('#bpall'))$('#bpall').onclick=()=>bonsPdf(bonsList(),'bons-de-reception-'+today()+'.pdf');
+ document.querySelectorAll('[data-bonpdf]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const e=S.exps.find(x=>x.id===b.dataset.bonpdf);if(e)bonsPdf([e],'bon-reception-'+(e.num||e.id)+'.pdf')})}
 
 /* ---------- Indicateurs ---------- */
 function vKpi(){const k=S.k,s=set();

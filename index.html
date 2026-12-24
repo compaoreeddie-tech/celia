@@ -894,13 +894,22 @@ function bonsPdf(list,fname){if(!window.jspdf){toast('Le module PDF n’a pas pu
   else{doc.setFont('helvetica','italic');doc.setFontSize(10);doc.text('Confirmation électronique depuis le compte de '+T(who2(e))+'.',14,y+8)}
   doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(120);doc.text('Bon généré par CELIA le '+new Date().toLocaleDateString('fr-FR')+' · page '+(i+1)+'/'+list.length,105,288,{align:'center'});doc.setTextColor(17)});
  const b=doc.output('blob');save(fname,b)}
-function vBons(){const list=bonsList(),att=S.exps.filter(e=>e.statut==='Acquis'&&!e.reception).length;
- resolveNames(list.map(e=>e.reception.by));
- $('#main').innerHTML=`<h2>Bons de réception</h2><p class="lead">Les réceptions confirmées par les services demandeurs, avec leur signature. Le PDF regroupe tous les bons, un par page, et se met à jour à chaque téléchargement.</p>
- <div class="bar"><button class="btn pri" id="bpall" ${list.length?'':'disabled'}>Télécharger le PDF de tous les bons (${list.length})</button><span class="note" style="align-self:center">${att} en attente de confirmation</span></div>
- ${list.length?`<table class="stack"><thead><tr><th>N°</th><th>Désignation</th><th>Service</th><th>Réceptionné par</th><th>Date</th><th>Résultat</th><th>Signature</th><th></th></tr></thead><tbody>${list.map(e=>`<tr><td><a href="#suivi" data-open="${esc(e.id)}">${esc(e.num)}</a></td><td>${esc(e.designation||'')}${e.code?'<br><span class="note">'+esc(e.code)+'</span>':''}</td><td>${esc(svcName(e.destServiceId||e.serviceId))}</td><td>${esc(who2(e))}</td><td>${tD(e.reception.at)}</td><td><span class="pill ${e.reception.ok?'ok':'ko'}">${e.reception.ok?'Conforme':'Non conforme'}</span></td><td>${e.reception.sig?`<img alt="Signature" src="${esc(e.reception.sig)}" style="height:38px;background:#fff;border:1px solid var(--line);border-radius:6px">`:'<span class="note">Électronique</span>'}</td><td><button class="btn sm" data-bonpdf="${esc(e.id)}">PDF</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucune réception confirmée pour l’instant.</div>'}`;
- if($('#bpall'))$('#bpall').onclick=()=>bonsPdf(bonsList(),'bons-de-reception-'+today()+'.pdf');
- document.querySelectorAll('[data-bonpdf]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const e=S.exps.find(x=>x.id===b.dataset.bonpdf);if(e)bonsPdf([e],'bon-reception-'+(e.num||e.id)+'.pdf')})}
+const bonsF={q:'',svc:'',r:''};
+function bonsFiltered(){const q=bonsF.q.trim().toLowerCase();return bonsList().filter(e=>(!q||[e.num,e.designation,e.code,e.fournisseur,e.bl,svcName(e.destServiceId||e.serviceId),who2(e),e.reception.note].join(' ').toLowerCase().includes(q))&&(!bonsF.svc||(e.destServiceId||e.serviceId)===bonsF.svc)&&(!bonsF.r||(bonsF.r==='ok'?e.reception.ok:!e.reception.ok)))}
+function vBons(){const all=bonsList(),att=S.exps.filter(e=>e.statut==='Acquis'&&!e.reception).length,sv=set().services||[];
+ resolveNames(all.map(e=>e.reception.by));
+ $('#main').innerHTML=`<h2>Bons de réception</h2><p class="lead">Les réceptions confirmées par les services demandeurs, avec leur signature. Le PDF regroupe les bons affichés, un par page, et se met à jour à chaque téléchargement.</p>
+ <div class="bar"><label class="grow">Rechercher<input id="bq" type="search" value="${esc(bonsF.q)}" placeholder="N°, désignation, code, fournisseur, bordereau, nom du réceptionnaire" autocomplete="off"></label>
+ <label>Service<select id="bs"><option value="">Tous</option>${sv.map(x=>`<option value="${esc(x.id)}" ${bonsF.svc===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+ <label>Résultat<select id="br"><option value="">Tous</option><option value="ok" ${bonsF.r==='ok'?'selected':''}>Conforme</option><option value="ko" ${bonsF.r==='ko'?'selected':''}>Non conforme</option></select></label>
+ <button class="btn pri" id="bpall"></button></div><p class="note" id="bnote"></p><div id="bt"></div>`;
+ const draw=()=>{const list=bonsFiltered();$('#bpall').textContent=`Télécharger le PDF (${list.length})`;$('#bpall').disabled=!list.length;
+  $('#bnote').textContent=`${list.length} bon${list.length>1?'s':''} sur ${all.length} · ${att} en attente de confirmation`;
+  $('#bt').innerHTML=list.length?`<table class="stack"><thead><tr><th>N°</th><th>Désignation</th><th>Service</th><th>Réceptionné par</th><th>Date</th><th>Résultat</th><th>Signature</th><th></th></tr></thead><tbody>${list.map(e=>`<tr><td><a href="#suivi" data-open="${esc(e.id)}">${esc(e.num)}</a></td><td>${esc(e.designation||'')}${e.code?'<br><span class="note">'+esc(e.code)+'</span>':''}</td><td>${esc(svcName(e.destServiceId||e.serviceId))}</td><td>${esc(who2(e))}</td><td>${tD(e.reception.at)}</td><td><span class="pill ${e.reception.ok?'ok':'ko'}">${e.reception.ok?'Conforme':'Non conforme'}</span></td><td>${e.reception.sig?`<img alt="Signature" src="${esc(e.reception.sig)}" style="height:38px;background:#fff;border:1px solid var(--line);border-radius:6px">`:'<span class="note">Électronique</span>'}</td><td><button class="btn sm" data-bonpdf="${esc(e.id)}">PDF</button></td></tr>`).join('')}</tbody></table>`:`<div class="empty">${all.length?'Aucun bon ne correspond à la recherche.':'Aucune réception confirmée pour l’instant.'}</div>`;
+  document.querySelectorAll('[data-bonpdf]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const e=S.exps.find(x=>x.id===b.dataset.bonpdf);if(e)bonsPdf([e],'bon-reception-'+(e.num||e.id)+'.pdf')})};
+ draw();
+ $('#bq').oninput=e=>{bonsF.q=e.target.value;draw()};$('#bs').onchange=e=>{bonsF.svc=e.target.value;draw()};$('#br').onchange=e=>{bonsF.r=e.target.value;draw()};
+ $('#bpall').onclick=()=>bonsPdf(bonsFiltered(),'bons-de-reception-'+today()+'.pdf')}
 
 /* ---------- Indicateurs ---------- */
 function vKpi(){const k=S.k,s=set();

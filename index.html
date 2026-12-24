@@ -78,6 +78,7 @@ tbody tr.click{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:14px;margin-bottom:18px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
 .kpi .v{font:700 clamp(30px,4vw,44px)/1 "Inter Tight",sans-serif;margin:8px 0 4px;white-space:nowrap}
+.kpi{container-type:inline-size;min-width:0;overflow:hidden}.kpi .v.vm{font-size:clamp(16px,8.5cqw,30px)}
 .kpi .s{font-size:13px;color:var(--mute)}
 .kpi.hero{background:var(--green);color:#fff;border-color:var(--green)}.kpi.hero .s{color:var(--lime)}
 .rows{display:grid;gap:10px}
@@ -794,7 +795,7 @@ function vKpi(){const k=S.k,s=set();
   <div class="kpi" style="${L.filter(stuck).length?'border-color:var(--coral)':''}"><div class="s">En retard</div><div class="v" style="${L.filter(stuck).length?'color:var(--coralInk)':''}">${L.filter(stuck).length}</div><div class="s">bloquées depuis plus de ${relance()} j · <a href="#suivi" data-late>voir</a></div></div>
   <div class="kpi" style="${r30!=null&&r30>OBJ30?'border-color:var(--coral)':''}"><div class="s">Non traitées en 30 jours</div><div class="v" style="${r30!=null&&r30>OBJ30?'color:var(--coralInk)':''}">${fr}</div><div class="s">${late30.length} sur ${L.length} expression${L.length>1?'s':''} · objectif ≤ ${OBJ30} % ${r30!=null?(r30<=OBJ30?'atteint':'non atteint'):''}</div></div>
   <div class="kpi"><div class="s">Délai moyen complet</div><div class="v">${fd(avgT)}</div><div class="s">de la réception au retour à la gestion</div></div>
-  <div class="kpi"><div class="s">Montant validé</div><div class="v" style="font-size:clamp(22px,2.6vw,30px)">${fmtM(sum(val))}</div><div class="s">dont acquis ${fmtM(sum(acq))}</div></div></div>
+  <div class="kpi"><div class="s">Montant validé</div><div class="v vm">${fmtM(sum(val))}</div><div class="s">dont acquis ${fmtM(sum(acq))}</div></div></div>
   <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))"><div class="card"><h3 style="font-size:18px;margin-bottom:4px">Où le temps passe</h3><p class="note" style="margin:0 0 14px">Délai moyen avant chaque étape.</p><div class="rows">${del.map(d=>`<div class="row"><span>${esc(d.st.label)}</span><span class="t"><i style="width:${d.avg==null?0:Math.max(2,d.avg/mx*100)}%;${d.avg!=null&&d.avg===mx&&mx>0.01?'background:var(--coral)':''}"></i></span><span class="n">${fd(d.avg)}</span></div>`).join('')}</div></div>
   <div class="card"><h3 style="font-size:18px;margin-bottom:12px">Par service</h3>${bySvc.length?`<div class="scroll"><table><thead><tr><th>Service</th><th class="n">Expressions</th><th class="n">Validées</th><th class="n">Taux</th><th class="n">Montant</th></tr></thead><tbody>${bySvc.map(x=>`<tr><td>${esc(x.v.name)}</td><td class="n">${x.n}</td><td class="n">${x.ok}</td><td class="n">${x.c?Math.round(x.ok/x.c*100)+' %':'—'}</td><td class="n">${fmtM(x.m)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="note">Aucune donnée.</p>'}</div></div>`};
  draw();[['#kf','from'],['#kt','to'],['#ks','svc'],['#kfo','four'],['#kn','nat']].forEach(([i,f])=>$(i).onchange=e=>{k[f]=e.target.value;draw()});

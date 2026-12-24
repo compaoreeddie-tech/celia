@@ -367,7 +367,7 @@ async function showReport(id,quiet){const box=()=>{let b=$('#rapport');if(!b){b=
  <div class="rploc">Aujourd’hui, cet équipement se trouve au service <b style="color:inherit">${esc(loc)}</b>. Son code est affiché en bas de cette page.</div></div>
  ${terrainBlock(id)}
  <div class="rpc"><small>Code équipement</small><div class="rpcode">${codeBreaks(r.code)}</div></div></article>
- <div class="rpa">${S.ready&&S.exps.some(x=>x.id===id&&canRecv(x))?`<button class="btn pri" data-recv="${esc(id)}">Confirmer la réception</button>`:''}${S.ready&&S.exps.some(x=>x.id===id)?`<button class="btn pri" data-rpopen="${esc(id)}">Ouvrir la fiche complète</button>`:''}${S.ready?'<button class="btn" data-rpprint>Imprimer / PDF</button>':''}${S.ready?'<button class="btn" data-rpclose>Fermer</button>':`<button class="btn pri" data-rplogin="${esc(id)}">Se connecter pour voir tout l’historique</button>`}</div>${S.ready?'':'<p class="note" style="text-align:center;max-width:640px;margin:12px auto 0">Vous pouvez lire cette page sans compte. Les noms des personnes et l’historique complet sont réservés aux utilisateurs connectés.</p>'}`}
+ <div class="rpa">${S.ready&&S.exps.some(x=>x.id===id&&canRecv(x))?`<button class="btn pri" data-recv="${esc(id)}">Confirmer la réception</button>`:''}${S.ready&&S.exps.some(x=>x.id===id&&canPanne(x))?`<button class="btn" data-panne="${esc(id)}">Signaler une panne</button>`:''}${S.ready&&S.exps.some(x=>x.id===id)?`<button class="btn pri" data-rpopen="${esc(id)}">Ouvrir la fiche complète</button>`:''}${S.ready?'<button class="btn" data-rpprint>Imprimer / PDF</button>':''}${S.ready?'<button class="btn" data-rpclose>Fermer</button>':`<button class="btn pri" data-rplogin="${esc(id)}">Se connecter pour voir tout l’historique</button>`}</div>${S.ready?'':'<p class="note" style="text-align:center;max-width:640px;margin:12px auto 0">Vous pouvez lire cette page sans compte. Les noms des personnes et l’historique complet sont réservés aux utilisateurs connectés.</p>'}`}
 function nextPage(){return demOnly()?'suivi':techOnly()?'equipements':'a-traiter'}
 function savedReport(made,src){let b=$('#rapport');if(!b){b=document.createElement('div');b.id='rapport';document.body.appendChild(b)}
  const tot=made.reduce((a,m)=>a+(+m.montant||0),0),sh=!demOnly();
@@ -816,10 +816,11 @@ function terrainForm(id,a){const e=S.exps.find(x=>x.id===id);
   let note=String(fd.get('n')||'').trim();if(a==='panne'&&fd.get('u')==='Urgente')note='[URGENT] '+note;if(a==='controle')note=fd.get('c')+(note?' : '+note:'');
   const ev1={type:a,label:T[3],note,at:Date.now(),by:actor()};
   await S.db.doc('expressions/'+id).set({...data,...(T[2]?{etat:T[2]}:{}),terrain:[...(cur.terrain||[]),ev1],history:[...(cur.history||[]),{step:cur.step,by:actor(),at:ev1.at,kind:'edit',comment:T[3]+(note?' : '+note:'')}]});
-  closeLayer();toast(T[3]+' : '+cur.code);if(S.eqTab!=='liste')vEq()}}
+  closeLayer();toast(T[3]+' : '+cur.code);if(S.eqTab!=='liste'&&view()==='equipements')vEq()}}
 
 /* ---------- Confirmation de réception par le service demandeur ---------- */
 const recvPending=e=>e.statut==='Acquis'&&!e.reception;
+const canPanne=e=>!!e.code&&e.statut==='Acquis'&&(terrainOK()||mine(e)||has('admin')||(!!myService()&&(e.destServiceId||e.serviceId)===myService()));
 const canRecv=e=>recvPending(e)&&(mine(e)||has('admin')||(!!myService()&&(e.destServiceId||e.serviceId)===myService()));
 function askReception(id,after){const e=S.exps.find(x=>x.id===id);if(!e)return;
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="frc"><h2 style="font-size:22px">Confirmer la réception</h2><p class="note">${esc(e.num)} · ${esc(e.designation||'')}${e.code?' · '+esc(e.code):''}</p>
@@ -834,15 +835,18 @@ function askReception(id,after){const e=S.exps.find(x=>x.id===id);if(!e)return;
   closeLayer();toast(ok?'Réception confirmée. Merci.':'Signalement envoyé à la gestion.');if(after)after()}}
 function findRecv(txt){const t=String(txt||'');const m=t.match(/#(?:rapport|fiche|recevoir)-([^&\s]+)/);const id=m?decodeURIComponent(m[1]):'';return S.exps.find(e=>e.id===id)||findEquip(t)}
 function recvScan(){scanCam(txt=>{const e=findRecv(txt);if(!e){toast('Aucune demande ne correspond à ce code');return}if(canRecv(e))askReception(e.id);else if(e.reception)toast('Réception déjà confirmée pour '+(e.num||'cette demande'));else toast('Cette demande n’est pas encore acquise, ou n’est pas destinée à votre service')})}
-function recvBar(){const n=S.exps.filter(canRecv).length;if(!demOnly()&&!n)return '';return `<div class="card recvbar" style="margin:0 0 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>${n?n+' réception'+(n>1?'s':'')+' à confirmer':'Réception d’un bien'}</b><div class="note">Scannez l’étiquette de l’appareil ou le bon de réception remis avec la livraison.</div></div><button class="btn pri" data-recvscan>Scanner pour confirmer</button></div>`}
+function pannScan(){scanCam(txt=>{const e=findEquip(txt);if(!e){toast('Aucun équipement ne correspond à ce code');return}if(!canPanne(e)){toast('Cet équipement n’est pas rattaché à votre service');return}if(canRecv(e))askReception(e.id,()=>terrainForm(e.id,'panne'));else terrainForm(e.id,'panne')})}
+function recvBar(){const n=S.exps.filter(canRecv).length;if(!demOnly()&&!n)return '';return `<div class="card recvbar" style="margin:0 0 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>${n?n+' réception'+(n>1?'s':'')+' à confirmer':'Réception d’un bien'}</b><div class="note">Scannez l’étiquette de l’appareil ou le bon de réception remis avec la livraison.</div></div><div class="acts" style="margin:0"><button class="btn pri" data-recvscan>Scanner pour confirmer</button><button class="btn" data-pannescan>Signaler une panne (scan)</button></div></div>`}
 function bonReception(id){const e=S.exps.find(x=>x.id===id);if(!e)return;const o=set().label?.org||'';
  const h=`<!doctype html><meta charset="utf-8"><title>Bon de réception ${esc(e.num)}</title><style>body{font:16px/1.5 Arial,sans-serif;margin:32px;color:#111}h1{font-size:24px;margin:0 0 4px}.q{float:right;width:170px}.q svg{width:170px;height:170px}table{border-collapse:collapse;width:100%;margin:18px 0}td{border:1px solid #bbb;padding:8px 10px}td:first-child{width:34%;background:#f4f7f4;font-weight:700}.sg{display:flex;gap:24px;margin-top:28px}.sg div{flex:1;border-top:1px solid #111;padding-top:6px;min-height:70px}@media print{button{display:none}}</style>
  <div class="q">${qrSvg(APP_URL+'#recevoir-'+e.id)}</div><h1>Bon de réception</h1><div>${esc(o)}</div><div>Scannez le QR avec CELIA pour confirmer la réception.</div>
  <table><tr><td>N° d’expression</td><td>${esc(e.num)}</td></tr><tr><td>Désignation</td><td>${esc(e.designation||'')}</td></tr><tr><td>Service destinataire</td><td>${esc(svcName(e.destServiceId||e.serviceId))}</td></tr><tr><td>Fournisseur</td><td>${esc(e.fournisseur||'')}</td></tr><tr><td>Bordereau de livraison</td><td>${esc(e.bl||'')}</td></tr><tr><td>Date d’acquisition</td><td>${fmtD(e.acquiredAt)}</td></tr></table>
  <p>☐ Conforme &nbsp;&nbsp; ☐ Non conforme / incomplet : ……………………………………………</p><div class="sg"><div>Nom et signature du service demandeur</div><div>Date de réception</div></div><p style="margin-top:30px"><button onclick="print()">Imprimer</button></p>`;
  const w=window.open(URL.createObjectURL(new Blob([h],{type:'text/html'})),'_blank');if(!w)toast('Autorisez l’ouverture de fenêtres pour imprimer le bon')}
-document.addEventListener('click',ev=>{const t=ev.target.closest&&ev.target.closest('[data-recv],[data-bon],[data-recvscan]');if(!t)return;ev.stopPropagation();ev.preventDefault();
+document.addEventListener('click',ev=>{const t=ev.target.closest&&ev.target.closest('[data-recv],[data-bon],[data-recvscan],[data-pannescan],[data-panne]');if(!t)return;ev.stopPropagation();ev.preventDefault();
  if(t.hasAttribute('data-recvscan')){recvScan();return}
+ if(t.hasAttribute('data-pannescan')){pannScan();return}
+ if(t.hasAttribute('data-panne')){const rp=$('#rapport');if(rp){rp.remove();if(location.hash.startsWith('#rapport-'))history.replaceState(null,'','#suivi')}terrainForm(t.dataset.panne,'panne');return}
  if(t.hasAttribute('data-bon')){bonReception(t.dataset.bon);return}
  const id=t.dataset.recv;const rp=$('#rapport');if(rp){rp.remove();if(location.hash.startsWith('#rapport-'))history.replaceState(null,'','#suivi')}askReception(id)},true);
 

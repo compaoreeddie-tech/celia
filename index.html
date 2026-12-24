@@ -314,7 +314,8 @@ function render(fromData){
  const sb=$('#snd');if(sb)sb.onclick=()=>{S.sound=!S.sound;try{localStorage.setItem('sound',S.sound?'1':'0')}catch(_){}if(S.sound){unlockAudio();beep()}render(true)};
 
  const n=todo().length,na=S.exps.filter(waitAcq).length; document.title=(n+na?'('+(n+na)+') ':'')+'CELIA';
- $('#nav').innerHTML=VIEWS.filter(allowed).sort((a,b)=>techOnly()?techViews().indexOf(a[0])-techViews().indexOf(b[0]):0).map(x=>`<a href="#${x[0]}" class="${x[0]===v?'on':''}">${viewLabel(x)}${x[0]==='a-traiter'&&n?`<span class="badge">${n}</span>`:''}${x[0]==='acquisitions'&&na?`<span class="badge" style="background:var(--lime);color:#1B5E20">${na}</span>`:''}</a>`).join('');
+ const np=terrainOK()?S.exps.filter(e=>e.code&&etatOf(e)==='En panne').length:0;
+ $('#nav').innerHTML=VIEWS.filter(allowed).sort((a,b)=>techOnly()?techViews().indexOf(a[0])-techViews().indexOf(b[0]):0).map(x=>`<a href="#${x[0]}" class="${x[0]===v?'on':''}">${viewLabel(x)}${x[0]==='a-traiter'&&n?`<span class="badge">${n}</span>`:''}${x[0]==='acquisitions'&&na?`<span class="badge" style="background:var(--lime);color:#1B5E20">${na}</span>`:''}${x[0]==='equipements'&&np?`<span class="badge" title="${np} équipement${np>1?'s':''} en panne">${np}</span>`:''}</a>`).join('');
  const home=techOnly()?'nouvelle':'a-traiter';S.trail=S.trail||[];if(S.trail[S.trail.length-1]!==v)S.trail.push(v);if(S.trail.length>30)S.trail.shift();
  if(fromData&&(v==='nouvelle'||v==='parametres')){backBar(v,home);return}
  ({acquisitions:vAcq,'a-traiter':vTodo,suivi:vSuivi,nouvelle:vNew,indicateurs:vKpi,equipements:vEq,parametres:vSet})[v]();

@@ -291,7 +291,7 @@ const demOnly=()=>techOnly()&&!is('technique');
 const myService=()=>set().users?.[S.uid]?.serviceId||'';
 const TECH_VIEWS_ALL=['nouvelle','suivi','equipements'];
 const techViews=()=>demOnly()?['nouvelle','suivi']:TECH_VIEWS_ALL;
-const viewLabel=x=>techOnly()?(demOnly()?{nouvelle:'Nouvelle demande',suivi:'Mes demandes'}:{nouvelle:'Transmettre un fichier',suivi:'Mes transmissions'})[x[0]]||x[1]:x[1];
+const viewLabel=x=>techOnly()?(demOnly()?{nouvelle:'Exprimer un besoin',suivi:'Mes demandes'}:{nouvelle:'Transmettre un fichier',suivi:'Mes transmissions'})[x[0]]||x[1]:x[1];
 const allowed=v=>(!techOnly()||techViews().includes(v[0]))&&(!v[2]||(v[2]==='admin'?has('admin'):[].concat(v[2]).some(is)));
 const mine=e=>(e.history||[])[0]?.by===S.uid;
 function view(){const h=location.hash.slice(1);if(h.startsWith('fiche-'))return 'suivi';if(h.startsWith('rapport-'))return techOnly()?(demOnly()?'suivi':'equipements'):'a-traiter';return VIEWS.find(v=>v[0]===h&&allowed(v))?.[0]||(techOnly()?'nouvelle':'a-traiter')}
@@ -449,7 +449,7 @@ function fieldsHTML(x,i){const s=set();const p=i==null?'':`data-i="${i}" `;const
  <label>Urgence<select ${p}name="urgence">${URG.map(n=>`<option ${(x.urgence||'Normale')===n?'selected':''}>${n}</option>`).join('')}</select></label>`}
 function vNew(){
  const imp=S.imp;
- let h=`<h2>Nouvelle expression de besoin</h2><p class="lead">${demOnly()?'Saisissez votre besoin : il part directement à la gestion. Vous pourrez le modifier tant qu’il n’est pas parti à la DAF.'+(myService()?'':' <b>Votre compte n’a pas encore de service : demandez à l’administrateur de vous en attribuer un (Paramètres, Utilisateurs).</b>'):'Importez un PDF qui contient une ou plusieurs expressions, ou saisissez-en une à la main.'}</p>
+ let h=`<h2>${demOnly()?'Exprimer un besoin':'Nouvelle expression de besoin'}</h2><p class="lead">${demOnly()?'Saisissez votre besoin : il part directement à la gestion. Vous pourrez le modifier tant qu’il n’est pas parti à la DAF.'+(myService()?'':' <b>Votre compte n’a pas encore de service : demandez à l’administrateur de vous en attribuer un (Paramètres, Utilisateurs).</b>'):'Importez un PDF qui contient une ou plusieurs expressions, ou saisissez-en une à la main.'}</p>
  <div class="drop" id="drop" tabindex="0" role="button"><b>Déposer un PDF ici</b> ou cliquer pour choisir un fichier<br><span class="note">Les champs sont préremplis automatiquement. Vous relisez avant d’enregistrer.</span><input type="file" id="pdf" accept="application/pdf" hidden></div>`;
  if(imp?.busy)h+=`<div class="card" style="margin-top:14px"><span class="spin"></span> ${esc(imp.busy)}</div>`;
  if(imp?.error)h+=`<div class="card" style="margin-top:14px;border-color:var(--coral)">${esc(imp.error)}</div>`;

@@ -771,9 +771,11 @@ function vKpi(){const k=S.k,s=set();
  <div class="bar"><label>Reçues du<input type="date" id="kf" value="${esc(k.from)}"></label><label>au<input type="date" id="kt" value="${esc(k.to)}"></label>
  <label>Service<select id="ks"><option value="">Tous</option>${s.services.map(x=>`<option value="${esc(x.id)}" ${k.svc===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
  <label>Fournisseur<select id="kfo"><option value="">Tous</option>${fours.map(x=>`<option ${k.four===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
- <label>Nature<select id="kn"><option value="">Toutes</option>${NATURES.map(x=>`<option value="${esc(x)}" ${k.nat===x?'selected':''}>${esc(natLabel(x))}</option>`).join('')}</select></label><button class="btn pri" id="kx">Télécharger le fichier de suivi (Excel)</button></div><div id="kout"></div>`;
+ <label>Nature<select id="kn"><option value="">Toutes</option>${NATURES.map(x=>`<option value="${esc(x)}" ${k.nat===x?'selected':''}>${esc(natLabel(x))}</option>`).join('')}</select></label><button class="btn" id="ks1">Semestre en cours</button><button class="btn" id="ks2">Semestre précédent</button><button class="btn pri" id="kx">Télécharger le fichier de suivi (Excel)</button></div><div id="kout"></div>`;
  const kL=()=>S.exps.filter(e=>!e.test&&(!k.from||e.dateReception>=k.from)&&(!k.to||e.dateReception<=k.to)&&(!k.svc||e.serviceId===k.svc)&&(!k.four||e.fournisseur===k.four)&&(!k.nat||e.nature===k.nat));
  $('#kx').onclick=()=>exportSuivi(kL(),k);
+ const sem=off=>{const n=new Date(),h=n.getMonth()<6?0:1;let y=n.getFullYear(),i=h-off;if(i<0){i=1;y--}const m=i?6:0,f=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');k.from=f(new Date(y,m,1));k.to=f(new Date(y,m+6,0));vKpi()};
+ $('#ks1').onclick=()=>sem(0);$('#ks2').onclick=()=>sem(1);
  const draw=()=>{const L=S.exps.filter(e=>!e.test&&(!k.from||e.dateReception>=k.from)&&(!k.to||e.dateReception<=k.to)&&(!k.svc||e.serviceId===k.svc)&&(!k.four||e.fournisseur===k.four)&&(!k.nat||e.nature===k.nat));
   const cl=L.filter(closed),val=cl.filter(e=>s.kpi.valid.includes(e.statut)),acq=cl.filter(e=>e.statut==='Acquis'),rej=cl.filter(e=>e.statut==='Rejeté');
   const pct=(a,b)=>b?Math.round(a/b*100):null;const tv=pct(val.length,cl.length),ta=pct(acq.length,cl.length);const obj=Number(s.kpi.objectif)||0;
@@ -781,6 +783,8 @@ function vKpi(){const k=S.k,s=set();
   const del=STEPS.slice(1).map(st=>{const ds=[];L.forEach(e=>{const h=e.history||[];const a=h.find(x=>x.step===st.n-1&&x.kind!=='edit'&&x.kind!=='reject'),b=h.find(x=>x.step===st.n&&x.kind!=='edit');if(a&&b)ds.push(days(b.at-a.at))});return {st,avg:ds.length?ds.reduce((x,y)=>x+y,0)/ds.length:null,n:ds.length}});
   const tot=cl.filter(e=>e.step>=N).map(e=>days(lastAt(e)-(e.history?.[0]?.at||e.created)));const avgT=tot.length?tot.reduce((a,b)=>a+b,0)/tot.length:null;
   const mx=Math.max(...del.map(d=>d.avg||0),0.01);
+  const D30=30,OBJ30=5,t0=e=>e.history?.[0]?.at||e.created,late30=L.filter(e=>{const a=t0(e);if(!a)return false;return closed(e)?days(lastAt(e)-a)>D30:days(Date.now()-a)>D30});
+  const r30=L.length?late30.length/L.length*100:null,fr=r30==null?'—':r30.toFixed(1).replace('.',',')+' %';
   const bySvc=s.services.map(v=>{const a=L.filter(e=>e.serviceId===v.id),c=a.filter(closed);return {v,n:a.length,c:c.length,ok:c.filter(e=>s.kpi.valid.includes(e.statut)).length,m:sum(a)}}).filter(x=>x.n);
   const fd=d=>d==null?'—':d<1?Math.round(d*24)+' h':d.toFixed(1).replace('.',',')+' j';
   $('#kout').innerHTML=!L.length?'<div class="empty">Aucune expression sur cette sélection.</div>':`<div class="kpis">
@@ -788,6 +792,7 @@ function vKpi(){const k=S.k,s=set();
   <div class="kpi"><div class="s">Taux d’acquisition</div><div class="v">${ta==null?'—':ta+' %'}</div><div class="s">${acq.length} acquis · ${rej.length} rejet${rej.length>1?'s':''}</div></div>
   <div class="kpi"><div class="s">En cours</div><div class="v">${L.length-cl.length}</div><div class="s">${L.length} expression${L.length>1?'s':''} au total</div></div>
   <div class="kpi" style="${L.filter(stuck).length?'border-color:var(--coral)':''}"><div class="s">En retard</div><div class="v" style="${L.filter(stuck).length?'color:var(--coralInk)':''}">${L.filter(stuck).length}</div><div class="s">bloquées depuis plus de ${relance()} j · <a href="#suivi" data-late>voir</a></div></div>
+  <div class="kpi" style="${r30!=null&&r30>OBJ30?'border-color:var(--coral)':''}"><div class="s">Non traitées en 30 jours</div><div class="v" style="${r30!=null&&r30>OBJ30?'color:var(--coralInk)':''}">${fr}</div><div class="s">${late30.length} sur ${L.length} expression${L.length>1?'s':''} · objectif ≤ ${OBJ30} % ${r30!=null?(r30<=OBJ30?'atteint':'non atteint'):''}</div></div>
   <div class="kpi"><div class="s">Délai moyen complet</div><div class="v">${fd(avgT)}</div><div class="s">de la réception au retour à la gestion</div></div>
   <div class="kpi"><div class="s">Montant validé</div><div class="v" style="font-size:clamp(22px,2.6vw,30px)">${fmtM(sum(val))}</div><div class="s">dont acquis ${fmtM(sum(acq))}</div></div></div>
   <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))"><div class="card"><h3 style="font-size:18px;margin-bottom:4px">Où le temps passe</h3><p class="note" style="margin:0 0 14px">Délai moyen avant chaque étape.</p><div class="rows">${del.map(d=>`<div class="row"><span>${esc(d.st.label)}</span><span class="t"><i style="width:${d.avg==null?0:Math.max(2,d.avg/mx*100)}%;${d.avg!=null&&d.avg===mx&&mx>0.01?'background:var(--coral)':''}"></i></span><span class="n">${fd(d.avg)}</span></div>`).join('')}</div></div>

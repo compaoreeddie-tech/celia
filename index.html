@@ -223,7 +223,7 @@ const DEF={services:[],users:{},types:DEF_TYPES,alerte:{pannes:3,mois:12},code:{
  label:{org:'',format:'a4',showDesig:true,showService:true,showDate:true},kpi:{valid:['Acquis','Non acquis'],objectif:80,relance:3},sod:true};
 let __a=null;try{__a=sessionStorage.getItem('actAs')||null}catch(_){}
 let __snd=true;try{__snd=localStorage.getItem('sound')!=='0'}catch(_){}
-const S={sound:__snd,seen:null,actAs:__a,db:null,user:null,uid:null,owner:false,settings:null,exps:[],people:[],names:{},ready:false,filters:{q:'',svc:'',st:'',chez:''},k:{from:'',to:'',svc:'',four:'',nat:''},imp:null,eqSel:new Set()};
+const S={sound:__snd,seen:null,actAs:__a,db:null,user:null,uid:null,owner:false,settings:null,exps:[],people:[],names:{},ready:false,filters:{q:'',svc:'',st:'',chez:''},k:{from:'',to:'',svc:'',four:'',nat:''},imp:null,eqSel:new Set(),inv:[]};
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtM=n=>n==null||n===''||isNaN(n)?'—':new Intl.NumberFormat('fr-FR').format(Math.round(n))+' FCFA';
@@ -268,10 +268,10 @@ async function boot(){
  if(user){S.uid=await user.id();S.owner=(await user.isOwner())??false;try{const me=await user.me();S.names[S.uid]=me?.name||'Moi'}catch(_){}}
  try{const p=await db.doc('people/'+S.uid).get();if(!p.exists)await db.doc('people/'+S.uid).set({since:Date.now()})}catch(_){}
  db.doc('config/settings').onSnapshot(s=>{S.settings=s.exists?s.data():null;S.gotSet=true;go()},err);
- db.collection('expressions').onSnapshot(s=>{S.exps=s.docs.map(d=>({id:d.id,...d.data()}));S.gotExp=true;go()},err);
+ db.collection('expressions').onSnapshot(s=>{{const all=s.docs.map(d=>({id:d.id,...d.data()}));S.exps=all.filter(e=>!e.inv);S.inv=all.filter(e=>e.inv)}S.gotExp=true;go()},err);
  db.collection('services').onSnapshot(s=>{S.extraSvc=s.docs.map(d=>({...d.data(),id:d.id}));fillDl();if(S.ready)render(true)},()=>{});
  db.collection('people').onSnapshot(s=>{S.people=s.docs.map(d=>d.id);resolveNames(S.people);if(S.ready)render(true)},()=>{});
- function go(){if(S.gotSet&&S.gotExp){const first=!S.ready;S.ready=true;clearTimeout(timer);resolveNames(S.exps.flatMap(e=>(e.history||[]).map(h=>h.by)));render(!first);watchNew(first);if(first)ficheHash();if(S.panel&&$('#layer .panel')){const sc=$('#layer .panel').scrollTop;const id=S.panel;openEx(id);const p=$('#layer .panel');if(p)p.scrollTop=sc}}}
+ function go(){if(S.gotSet&&S.gotExp){const first=!S.ready;S.ready=true;clearTimeout(timer);resolveNames(EQ().flatMap(e=>(e.history||[]).map(h=>h.by)));render(!first);watchNew(first);if(first)ficheHash();if(S.panel&&$('#layer .panel')){const sc=$('#layer .panel').scrollTop;const id=S.panel;openEx(id);const p=$('#layer .panel');if(p)p.scrollTop=sc}}}
  function err(e){clearTimeout(timer);$('#main').innerHTML='<div class="empty">Lecture impossible : '+esc(e?.message||e)+'</div>'}
 }
 async function resolveNames(ids){if(!S.user)return;const need=[...new Set(ids)].filter(i=>i&&!S.names[i]);if(!need.length)return;try{const ps=await S.user.profiles(need);let ch=false;for(const i of need){const n=ps?.[i]?.name;if(n){S.names[i]=n;ch=true}}if(ch&&S.ready)render(true)}catch(_){}}
@@ -314,7 +314,7 @@ function render(fromData){
  const sb=$('#snd');if(sb)sb.onclick=()=>{S.sound=!S.sound;try{localStorage.setItem('sound',S.sound?'1':'0')}catch(_){}if(S.sound){unlockAudio();beep()}render(true)};
 
  const n=todo().length,na=S.exps.filter(waitAcq).length; document.title=(n+na?'('+(n+na)+') ':'')+'CELIA';
- const np=terrainOK()?S.exps.filter(e=>e.code&&etatOf(e)==='En panne').length:0;
+ const np=terrainOK()?EQ().filter(e=>e.code&&etatOf(e)==='En panne').length:0;
  $('#nav').innerHTML=VIEWS.filter(allowed).sort((a,b)=>techOnly()?techViews().indexOf(a[0])-techViews().indexOf(b[0]):0).map(x=>`<a href="#${x[0]}" class="${x[0]===v?'on':''}">${viewLabel(x)}${x[0]==='a-traiter'&&n?`<span class="badge">${n}</span>`:''}${x[0]==='acquisitions'&&na?`<span class="badge" style="background:var(--lime);color:#1B5E20">${na}</span>`:''}${x[0]==='equipements'&&np?`<span class="badge" title="${np} équipement${np>1?'s':''} en panne">${np}</span>`:''}</a>`).join('');
  const home=techOnly()?'nouvelle':'a-traiter';S.trail=S.trail||[];if(S.trail[S.trail.length-1]!==v)S.trail.push(v);if(S.trail.length>30)S.trail.shift();
  if(fromData&&(v==='nouvelle'||v==='parametres')){backBar(v,home);return}
@@ -647,7 +647,7 @@ function askEdit(id){const e=S.exps.find(x=>x.id===id);
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fe"><h2 style="font-size:22px">Modifier la fiche</h2>${fieldsHTML(e)}<div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">Enregistrer</button></div></form></div>`);wireSvc($('#fe'));
  $('#fe').onsubmit=async ev=>{ev.preventDefault();const x=clean(Object.fromEntries(new FormData(ev.target)));if(demOnly()){delete x.montant;delete x.fournisseur;delete x.proforma;if(myService())x.serviceId=myService()}const m=checkMiss(x.montant===undefined?{...x,montant:0}:x);if(m){toast('À compléter : '+m);return}
   const cur=await freshEx(id);if(demOnly()&&cur.step>=3){closeLayer();toast('Cette demande est déjà partie à la DAF : elle ne peut plus être modifiée');return}const {id:_,...data}=cur;await S.db.doc('expressions/'+id).set({...data,...x,history:[...(cur.history||[]),{step:cur.step,by:actor(),at:Date.now(),kind:'edit',comment:''}]});closeLayer();toast('Fiche mise à jour')}}
-function askMove(id){const e=S.exps.find(x=>x.id===id);const s=set();
+function askMove(id){const e=EQ().find(x=>x.id===id);const s=set();
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="fm"><h2 style="font-size:22px">Changer la destination</h2><p class="note">Le code ${esc(e.code)} ne change pas : seule la destination enregistrée est mise à jour.</p><label>Service<select name="s">${s.services.map(v=>`<option value="${esc(v.id)}" ${(e.destServiceId||e.serviceId)===v.id?'selected':''}>${esc(v.name)}</option>`).join('')}</select></label><label>Lieu<input name="l" value="${esc(e.lieu||'')}"></label><div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">Enregistrer</button></div></form></div>`);
  $('#fm').onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(ev.target);const cur=await freshEx(id);const {id:_,...data}=cur;
   await S.db.doc('expressions/'+id).set({...data,destServiceId:fd.get('s'),lieu:String(fd.get('l')||''),history:[...(cur.history||[]),{step:cur.step,by:actor(),at:Date.now(),kind:'edit',comment:'Destination : '+svcName(fd.get('s'))+(fd.get('l')?' · '+fd.get('l'):'')}]});closeLayer();toast('Destination mise à jour')}}
@@ -675,7 +675,7 @@ function codeParts(c,sv,lieu,num,info){const y=new Date().getFullYear();info=inf
   else if(k==='DATE')r=dmy(info.date);
   else r=(num==='?'?'#'.repeat(c.digits):String(num).padStart(c.digits,'0'))+'';
   if(k==='NUM'&&prevTYPE&&r)r='\u0001'+r;prevTYPE=(k==='TYPE'&&!!r);return r}).filter(Boolean)}
-async function codeTaken(code,id){if(S.exps.some(x=>x.id!==id&&x.code===code))return true;return window.CELIA_codeTaken?await window.CELIA_codeTaken(code,id):false}
+async function codeTaken(code,id){if(EQ().some(x=>x.id!==id&&x.code===code))return true;return window.CELIA_codeTaken?await window.CELIA_codeTaken(code,id):false}
 async function nextCode(sv,lieu,id,info){const c=set().code;const kp=codeParts(c,sv,lieu,'?',{...info,date:''});const key='eq:'+(c.global?'global':joinCode(kp.filter(p=>!unmark(p).startsWith('#')),c));
  try{for(let i=0;i<50;i++){const n=(await bump(key,1))+1;const code=joinCode(codeParts(c,sv,lieu,n,info),c);if(!(await codeTaken(code,id)))return code}throw new Error('Aucun code équipement libre trouvé. Vérifiez le format du code dans Paramètres.')}catch(err){if(!err?.offline)throw err}
  const parts=codeParts(c,sv,lieu,'?',info),i=parts.findIndex(p=>/^#+$/.test(unmark(p))),tok='ATT'+uidGen().slice(-5).toUpperCase();
@@ -706,15 +706,178 @@ async function labelsPdf(list){
   if(L.showDate&&ty<y+H-1.5)doc.text('Acquis le '+fmtD(e.acquiredAt),tx,ty)});
  await save((list.length===1?'etiquette-'+list[0].code:'etiquettes-'+today())+'.pdf',doc.output('blob'))}
 async function save(name,blob){const d=await claude.use('downloads');if(!d){toast('Le téléchargement n’est pas disponible ici.');return}try{await d.save({filename:name,data:blob});}catch(e){toast('Téléchargement annulé')}}
-function vEq(){const list=S.exps.filter(e=>e.code).sort((a,b)=>(b.closedAt||0)-(a.closedAt||0));
- const tabs=terrainOK()?`<div class="stabs" role="tablist" aria-label="Équipements"><button type="button" role="tab" data-eqtab="terrain" aria-selected="${S.eqTab!=='liste'}">Scanner / Suivi terrain</button><button type="button" role="tab" data-eqtab="liste" aria-selected="${S.eqTab==='liste'}">Liste</button></div>`:'';
+function vEq(){const list=EQ().filter(e=>e.code).sort((a,b)=>(b.closedAt||0)-(a.closedAt||0));
+ const tabs=terrainOK()?`<div class="stabs" role="tablist" aria-label="Équipements"><button type="button" role="tab" data-eqtab="terrain" aria-selected="${S.eqTab!=='liste'&&S.eqTab!=='inventaire'}">Scanner / Suivi terrain</button><button type="button" role="tab" data-eqtab="liste" aria-selected="${S.eqTab==='liste'}">Liste</button><button type="button" role="tab" data-eqtab="inventaire" aria-selected="${S.eqTab==='inventaire'}">Inventaire</button></div>`:'';
+ if(S.eqTab==='inventaire'&&terrainOK()){if(S.ses&&S.sesOpen)vSes();else vInv(tabs);return}
  if(S.eqTab!=='liste'&&terrainOK()){vTerrain(tabs);return}
  $('#main').innerHTML=`<h2>Équipements acquis</h2>${tabs}<p class="lead">${list.length} équipement${list.length>1?'s':''} codé${list.length>1?'s':''}. Cochez-en plusieurs pour télécharger une planche d’étiquettes à imprimer.</p>
  ${list.length?`<div class="bar"><button class="btn pri" id="pl" ${S.eqSel.size?'':'disabled'}>Télécharger ${S.eqSel.size||''} étiquette${S.eqSel.size>1?'s':''}</button><button class="btn" id="all">${list.every(e=>S.eqSel.has(e.id))?'Tout décocher':'Tout cocher'}</button></div>
- <table class="stack"><thead><tr><th></th><th>Code</th><th>Désignation</th><th>Destination</th><th>Acquis le</th><th>État</th><th>Expression</th></tr></thead><tbody>${list.map(e=>`<tr><td><input type="checkbox" style="width:22px;height:22px" data-sel="${esc(e.id)}" ${S.eqSel.has(e.id)?'checked':''} aria-label="Choisir ${esc(e.code)}"></td><td><b>${esc(e.code)}</b></td><td>${esc(e.designation)}</td><td>${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</td><td>${fmtD(e.acquiredAt)}</td><td>${etatPill(e)}${diagEquip(e).some(d=>d.lvl==='bad')?' <span title="Équipement à problème" aria-label="Équipement à problème">⚠</span>':''}</td><td><a href="#equipements" data-open="${esc(e.id)}">${esc(e.num)}</a></td></tr>`).join('')}</tbody></table>`
+ <table class="stack"><thead><tr><th></th><th>Code</th><th>Désignation</th><th>Destination</th><th>Acquis le</th><th>État</th><th>Expression</th></tr></thead><tbody>${list.map(e=>`<tr><td><input type="checkbox" style="width:22px;height:22px" data-sel="${esc(e.id)}" ${S.eqSel.has(e.id)?'checked':''} aria-label="Choisir ${esc(e.code)}"></td><td><b>${esc(e.code)}</b></td><td>${esc(e.designation)}</td><td>${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</td><td>${fmtD(e.acquiredAt)}</td><td>${etatPill(e)}${diagEquip(e).some(d=>d.lvl==='bad')?' <span title="Équipement à problème" aria-label="Équipement à problème">⚠</span>':''}</td><td>${e.inv?'Inventaire':`<a href="#equipements" data-open="${esc(e.id)}">${esc(e.num)}</a>`}</td></tr>`).join('')}</tbody></table>`
  :'<div class="empty">Aucun équipement codé pour l’instant. Un code est attribué quand une expression de nature Équipement est clôturée avec le statut Acquis.</div>'}`;
  bindEqTabs();document.querySelectorAll('[data-sel]').forEach(c=>c.onchange=()=>{c.checked?S.eqSel.add(c.dataset.sel):S.eqSel.delete(c.dataset.sel);vEq()});
  if(list.length){$('#all').onclick=()=>{if(list.every(e=>S.eqSel.has(e.id)))list.forEach(e=>S.eqSel.delete(e.id));else list.forEach(e=>S.eqSel.add(e.id));vEq()};$('#pl').onclick=()=>labelsPdf(list.filter(e=>S.eqSel.has(e.id)))}}
+
+/* ---------- Inventaire des immobilisations (biens d'avant CELIA) ---------- */
+function EQ(){return S.exps.concat(S.inv||[])}
+const normK=v=>String(v==null?'':v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+const INV_ETATS=['Neuf','Bon état','À surveiller','Défectueux','Hors service'];
+const invEtat=l=>l==='Hors service'?'Hors service':l==='Défectueux'?'En panne':'En service';
+function invDate(v){const t=String(v==null?'':v).trim();if(!t)return '';
+ if(/^\d{5}(\.\d+)?$/.test(t)){const n=+t;if(n>20000&&n<80000)return new Date(Date.UTC(1899,11,30)+Math.round(n)*864e5).toISOString().slice(0,10)}
+ let m=t.match(/^(\d{4})$/);if(m)return m[1]+'-01-01';
+ m=t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);if(m)return m[3]+'-'+pad(+m[2])+'-'+pad(+m[1]);
+ m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];return ''}
+function invCheck(r,seen){const s=set(),out={r,err:'',warn:''};
+ const sv=(s.services||[]).find(v=>normK(v.name)===normK(r.service)||normK(v.abbr)===normK(r.service));
+ if(!r.service)out.err='Service manquant';else if(!sv)out.err='Service inconnu : '+r.service;
+ const tys=s.types||[];let ty=tys.find(t=>normK(t.name)===normK(r.type));
+ if(!ty){const au=tys.find(t=>normK(t.name)==='autre');if(!r.type)out.err=out.err||'Type manquant';else if(au){ty=au;out.warn='Type « '+r.type+' » inconnu : classé « Autre »'}else out.err=out.err||'Type inconnu : '+r.type}
+ let et=INV_ETATS.find(x=>normK(x)===normK(r.etat));if(!et){et='Bon état';if(r.etat)out.warn=(out.warn?out.warn+' ; ':'')+'État « '+r.etat+' » inconnu : « Bon état » retenu'}
+ const date=invDate(r.date);if(r.date&&!date)out.warn=(out.warn?out.warn+' ; ':'')+'Date non lue, ignorée';
+ const val=String(r.valeur==null?'':r.valeur).replace(/[\s\u00a0]/g,'').replace(',','.');const montant=val&&!isNaN(+val)?+val:'';
+ const an=r.ancien?clip(r.ancien):'';
+ if(an&&(EQ().some(e=>e.ancienCode&&clip(e.ancienCode)===an)||seen.has(an)))out.err=out.err||'Déjà inventorié (ancien code '+r.ancien+')';
+ if(an)seen.add(an);
+ Object.assign(out,{sv,ty,etat:et,date,montant});return out}
+async function invCreate(items,onProg){const now=Date.now(),made=[];let i=0;
+ for(const it of items){const id=uidGen();const code=await nextCode(it.sv,it.r.lieu||'',id,{type:it.ty,sub:null,date:/^\d{4}$/.test(String(it.r.date||'').trim())?'':it.date});
+  const e={inv:true,designation:it.r.designation,typeName:it.ty.name,...(it.ty.years?{amortAns:+it.ty.years}:{}),serviceId:it.sv.id,destServiceId:it.sv.id,lieu:String(it.r.lieu||''),...(it.date?{acquiredAt:it.date}:{}),...(it.montant!==''?{montant:it.montant}:{}),etat:invEtat(it.etat),etatInit:it.etat,...(it.r.ancien?{ancienCode:String(it.r.ancien).trim()}:{}),code,num:'Inventaire',nature:'Équipement / matériel',statut:'Inventorié',step:6,circuit:2,created:now,closedAt:now,source:'inventaire',...(testUser()?{test:true}:{}),...(S.codePend?{pend:[S.codePend]}:{}),
+   history:[{step:6,by:actor(),at:now,kind:'edit',comment:'Bien inventorié'+(it.r.ancien?' (ancien code '+String(it.r.ancien).trim()+')':'')}]};
+  S.codePend=null;await S.db.doc('expressions/'+id).set(e);made.push({id,...e});onProg&&onProg(++i,items.length)}
+ return made}
+async function inflateRaw(u8){const r=new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(r).arrayBuffer())}
+async function unzipAll(buf){const v=new DataView(buf),u8=new Uint8Array(buf);let e=-1;for(let i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){if(v.getUint32(i,true)===0x06054b50){e=i;break}}
+ if(e<0)throw new Error('Fichier Excel illisible');const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);const out={},dec=new TextDecoder();
+ for(let k=0;k<n;k++){if(v.getUint32(p,true)!==0x02014b50)break;const meth=v.getUint16(p+10,true),cs=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true);
+  const name=dec.decode(u8.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;if(!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^\/]+\.xml)$/.test(name))continue;
+  const ln=v.getUint16(lo+26,true),lx=v.getUint16(lo+28,true),ds=lo+30+ln+lx,raw=u8.subarray(ds,ds+cs);out[name]=dec.decode(meth===0?raw:await inflateRaw(raw))}
+ return out}
+async function readXlsx(file){const F=await unzipAll(await file.arrayBuffer());const P=x=>new DOMParser().parseFromString(x,'application/xml');
+ const wb=P(F['xl/workbook.xml']||'<a/>'),rels=P(F['xl/_rels/workbook.xml.rels']||'<a/>');const tg={};rels.querySelectorAll('Relationship').forEach(r=>tg[r.getAttribute('Id')]=r.getAttribute('Target'));
+ const sheets=[...wb.querySelectorAll('sheet')].map(s=>({name:s.getAttribute('name'),path:'xl/'+String(tg[s.getAttribute('r:id')]||'').replace(/^\/?(xl\/)?/,'')}));
+ const sh=sheets.find(s=>normK(s.name)==='inventaire')||sheets[0];if(!sh||!F[sh.path])throw new Error('Feuille introuvable dans le fichier');
+ const ss=F['xl/sharedStrings.xml']?[...P(F['xl/sharedStrings.xml']).querySelectorAll('si')].map(si=>[...si.querySelectorAll('t')].map(t=>t.textContent).join('')):[];
+ const rows=[];P(F[sh.path]).querySelectorAll('row').forEach(r=>{const a=[];r.querySelectorAll('c').forEach(c=>{const m=(c.getAttribute('r')||'').match(/^([A-Z]+)/);if(!m)return;let ci=0;for(const ch of m[1])ci=ci*26+ch.charCodeAt(0)-64;ci--;
+   const t=c.getAttribute('t'),vv=c.querySelector('v');let val='';if(t==='s')val=ss[+(vv?.textContent||0)]||'';else if(t==='inlineStr')val=c.querySelector('is')?.textContent||'';else val=vv?.textContent||'';a[ci]=val});rows.push(a)});return rows}
+function readCsv(text){text=text.replace(/^\uFEFF/,'');const first=text.split(/\r?\n/)[0]||'';const sep=(first.match(/;/g)||[]).length>=(first.match(/,/g)||[]).length?';':',';const rows=[];let row=[],cur='',q=false;
+ for(let i=0;i<text.length;i++){const ch=text[i];if(q){if(ch==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}else if(ch==='"')q=true;else if(ch===sep){row.push(cur);cur=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=ch}
+ if(cur||row.length){row.push(cur);rows.push(row)}return rows}
+function invRows(mx){let h=-1;for(let i=0;i<mx.length;i++){if((mx[i]||[]).some(c=>/^designation/.test(normK(c)))){h=i;break}}if(h<0)throw new Error('En-tête introuvable : la colonne « Désignation » est obligatoire.');
+ const col={};(mx[h]||[]).forEach((c,i)=>{const k=normK(c);if(/^designation/.test(k))col.designation=i;else if(k==='type'||k==='typedebien')col.type=i;else if(k.startsWith('ancien'))col.ancien=i;else if(k==='service')col.service=i;else if(k.startsWith('lieu'))col.lieu=i;else if(k.startsWith('annee')||k.startsWith('date'))col.date=i;else if(k==='etat')col.etat=i;else if(k.startsWith('valeur'))col.valeur=i});
+ const g=(r,k)=>col[k]==null?'':String(r[col[k]]==null?'':r[col[k]]).trim();const out=[];
+ for(let i=h+1;i<mx.length&&out.length<500;i++){const r=mx[i]||[];const d=g(r,'designation');if(!d||normK(d)==='nomdubien')continue;out.push({designation:d,type:g(r,'type'),ancien:g(r,'ancien'),service:g(r,'service'),lieu:g(r,'lieu'),date:g(r,'date'),etat:g(r,'etat'),valeur:g(r,'valeur')})}
+ return out}
+function invTemplate(){const xe=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const H=['N°','Désignation *','Type *','Ancien code','Service *','Lieu','Année d’acquisition','État *','Valeur (FCFA)','Code CELIA'];const sv=(set().services||[])[0]?.name||'Informatique',ty=((set().types||[]).find(t=>/ordinateur/i.test(t.name))||(set().types||[])[0]||{}).name||'Ordinateur';
+ const R=[H,[1,'Ordinateur portable HP 250',ty,'PNDP-INF-017',sv,'Bureau 12',2021,'Bon état',450000,''],[2,'Armoire métallique 2 portes','Mobilier','',sv,'Archives',2018,'Bon état',85000,'']];
+ const col=i=>String.fromCharCode(65+i);const rows=R.map((r,ri)=>`<row r="${ri+1}">${r.map((v,ci)=>typeof v==='number'?`<c r="${col(ci)}${ri+1}"><v>${v}</v></c>`:`<c r="${col(ci)}${ri+1}" t="inlineStr"><is><t>${xe(v)}</t></is></c>`).join('')}</row>`).join('');
+ return zipStore([{name:'[Content_Types].xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'},
+ {name:'_rels/.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+ {name:'xl/workbook.xml',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="INVENTAIRE" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+ {name:'xl/_rels/workbook.xml.rels',data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'},
+ {name:'xl/worksheets/sheet1.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="6" customWidth="1"/><col min="2" max="2" width="34" customWidth="1"/><col min="3" max="10" width="20" customWidth="1"/></cols><sheetData>${rows}</sheetData></worksheet>`}])}
+function invForm(pre){pre=pre||{};const s=set();if(!pre.service&&S.invLast)pre={...S.invLast,...pre};if(!(s.services||[]).length||!(s.types||[]).length){toast('Ajoutez d’abord des services et des types dans Paramètres.');return}
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="ivf"><h2 style="font-size:22px">Ajouter un bien</h2><p class="note">CELIA lui attribue un nouveau code. L’ancien code reste noté.</p>
+ <label>Désignation *<input name="designation" required placeholder="Ex. Ordinateur portable HP 250"></label>
+ <label>Type *<select name="type">${s.types.map(t=>`<option>${esc(t.name)}</option>`).join('')}</select></label>
+ <label>Ancien code (si le bien a déjà une étiquette)<input name="ancien" value="${esc(pre.ancien||'')}"></label>
+ <label>Service *<select name="service">${s.services.map(v=>`<option value="${esc(v.name)}"${v.name===pre.service?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>
+ <label>Lieu<input name="lieu" value="${esc(pre.lieu||'')}" placeholder="Ex. Salle 2"></label>
+ <label>Année d’acquisition<input name="date" inputmode="numeric" maxlength="10" placeholder="Ex. 2021"></label>
+ <label>État *<select name="etat">${INV_ETATS.map(x=>`<option${x==='Bon état'?' selected':''}>${x}</option>`).join('')}</select></label>
+ <label>Valeur en FCFA (facultatif)<input name="valeur" inputmode="numeric"></label>
+ <label>Nombre de biens identiques<input name="qty" type="number" min="1" max="50" value="1" inputmode="numeric"></label><p class="note">Pour 10 chaises identiques, mettez 10 : chacune reçoit son code et son étiquette.</p>
+ <p class="note" id="ive" role="alert" style="color:#B3261E"></p>
+ <div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">Enregistrer</button></div></form></div>`);
+ $('#ivf').onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(ev.target),b=ev.submitter;const r={};['designation','type','ancien','service','lieu','date','etat','valeur'].forEach(k=>r[k]=String(fd.get(k)||'').trim());
+  const qty=Math.max(1,Math.min(50,Math.round(+fd.get('qty')||1)));const c=invCheck(r,new Set());if(c.err){$('#ive').textContent=c.err;return}if(qty>1&&r.ancien){$('#ive').textContent='Un ancien code ne va qu’à un seul bien : mettez 1, ou videz le champ.';return}b.disabled=true;b.textContent='Enregistrement…';S.invLast={service:r.service,lieu:r.lieu};
+  try{const made=await invCreate(Array(qty).fill(c),(i,n)=>{b.textContent='Enregistrement… '+i+'/'+n});const m=made[0],ml=made[made.length-1];layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><div class="modal form"><h2 style="font-size:22px">${made.length>1?made.length+' biens inventoriés':'Bien inventorié'}</h2><p>${esc(m.designation)}</p><p class="note">${made.length>1?'Codes attribués (du premier au dernier)':'Code attribué'}</p><p style="font-size:22px;font-weight:700;word-break:break-all">${esc(m.code)}</p>${made.length>1?`<p style="font-weight:700;word-break:break-all">… ${esc(ml.code)}</p>`:''}${m.ancienCode?`<p class="note">Ancien code gardé : ${esc(m.ancienCode)}</p>`:''}
+   <div class="acts"><button class="btn" data-close>Fermer</button><button class="btn" id="ivnx">Ajouter un autre</button><button class="btn pri" id="ivlb">${made.length>1?'Télécharger les '+made.length+' étiquettes':'Télécharger l’étiquette'}</button></div></div></div>`);
+   made.forEach(x=>pre.after&&pre.after(x));$('#ivlb').onclick=()=>labelsPdf(made);$('#ivnx').onclick=()=>invForm({service:r.service,lieu:r.lieu,after:pre.after})}
+  catch(err){b.disabled=false;b.textContent='Enregistrer';$('#ive').textContent=err.message||'Enregistrement impossible'}}}
+function invPreview(items){const ok=items.filter(x=>!x.err),ko=items.length-ok.length;
+ $('#ivprev').innerHTML=`<div class="card" style="margin:12px 0"><h3 style="margin:0 0 6px">${items.length} ligne${items.length>1?'s':''} lue${items.length>1?'s':''} : ${ok.length} à importer${ko?`, ${ko} refusée${ko>1?'s':''}`:''}</h3>
+ <div style="overflow:auto;max-height:340px"><table class="stack"><thead><tr><th>Désignation</th><th>Type</th><th>Service</th><th>Année</th><th>Contrôle</th></tr></thead><tbody>${items.slice(0,200).map(x=>`<tr><td>${esc(x.r.designation)}</td><td>${esc(x.ty?.name||x.r.type)}</td><td>${esc(x.sv?.name||x.r.service)}</td><td>${esc(x.date?x.date.slice(0,4):'')}</td><td style="${x.err?'color:#B3261E':x.warn?'color:#8a5a00':''}">${esc(x.err||x.warn||'OK')}</td></tr>`).join('')}</tbody></table></div>
+ ${items.length>200?`<p class="note">Aperçu des 200 premières lignes.</p>`:''}
+ <div class="bar" style="margin-top:10px"><button class="btn pri" id="ivgo" ${ok.length?'':'disabled'}>Importer ${ok.length} bien${ok.length>1?'s':''}</button><button class="btn" id="ivno">Annuler</button></div></div>`;
+ $('#ivno').onclick=()=>{$('#ivprev').innerHTML=''};
+ $('#ivgo').onclick=async()=>{const b=$('#ivgo');b.disabled=true;let made=[];try{made=await invCreate(ok,(i,n)=>{b.textContent='Import… '+i+'/'+n})}catch(err){toast(err.message||'Import interrompu');if(!made.length){b.disabled=false;return}}
+  $('#ivprev').innerHTML=`<div class="card" style="margin:12px 0"><h3 style="margin:0 0 6px">${ok.length} bien${ok.length>1?'s':''} inventorié${ok.length>1?'s':''}</h3><p class="note">Les codes sont attribués. Téléchargez les étiquettes à coller sur les biens.</p><div class="bar"><button class="btn pri" id="ivlab">Télécharger les ${ok.length} étiquettes</button></div></div>`;
+  $('#ivlab').onclick=async()=>{const fresh=(S.inv||[]);const ids=new Set(made.map(m=>m.id));labelsPdf(fresh.filter(e=>ids.has(e.id)).length===made.length?fresh.filter(e=>ids.has(e.id)):made)}}}
+function vInv(tabs){const list=(S.inv||[]).slice().sort((a,b)=>(b.created||0)-(a.created||0)),n=list.length;
+ $('#main').innerHTML=`<h2>Équipements</h2>${tabs}<p class="lead">Inventaire des biens déjà en service avant CELIA. Chaque bien reçoit un nouveau code et son étiquette QR ; l’ancien code reste noté et se saisit ou se scanne aussi. ${n} bien${n>1?'s':''} inventorié${n>1?'s':''}. Ces biens ne comptent dans aucun indicateur des expressions de besoin.</p>
+ ${S.ses?`<div class="card" style="margin:0 0 12px"><b>Inventaire en cours : ${esc(S.ses.sv.name)} · ${esc(S.ses.lieu)}</b> <button class="btn pri" id="sres">Reprendre</button></div>`:''}
+ <div class="bar"><button class="btn pri" id="ssta">Inventaire par salle</button><button class="btn" id="ivadd">Ajouter un bien</button><label class="btn" style="cursor:pointer">Importer un fichier Excel<input type="file" id="ivfile" accept=".xlsx,.csv,.txt" hidden></label><button class="btn" id="ivtpl">Télécharger le modèle</button></div><div id="ivprev"></div>
+ ${n?`<div class="bar"><button class="btn" id="ivlabs" ${S.eqSel.size?'':'disabled'}>Étiquettes (${[...S.eqSel].filter(i=>list.some(e=>e.id===i)).length})</button><button class="btn" id="ivall">${list.every(e=>S.eqSel.has(e.id))?'Tout décocher':'Tout cocher'}</button></div>
+ <table class="stack"><thead><tr><th></th><th>Code</th><th>Ancien code</th><th>Désignation</th><th>Service · lieu</th><th>Année</th><th>État</th></tr></thead><tbody>${list.slice(0,300).map(e=>`<tr><td><input type="checkbox" style="width:22px;height:22px" data-isel="${esc(e.id)}" ${S.eqSel.has(e.id)?'checked':''} aria-label="Choisir ${esc(e.code)}"></td><td><b>${esc(e.code)}</b></td><td>${esc(e.ancienCode||'—')}</td><td>${esc(e.designation)}</td><td>${esc(svcName(e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</td><td>${e.acquiredAt?esc(String(e.acquiredAt).slice(0,4)):'—'}</td><td>${etatPill(e)}${e.invMissing?' <span class="pill" style="background:#FDE2E0;color:#B3261E">manquant</span>':''}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucun bien inventorié pour l’instant.</div>'}`;
+ bindEqTabs();$('#ivadd').onclick=()=>invForm();$('#ssta').onclick=()=>S.ses?(S.sesOpen=true,vEq()):sesStart();if($('#sres'))$('#sres').onclick=()=>{S.sesOpen=true;vEq()};$('#ivtpl').onclick=()=>save('modele-inventaire-celia.xlsx',invTemplate());
+ $('#ivfile').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;$('#ivprev').innerHTML='<p class="note">Lecture du fichier…</p>';
+  try{const mx=/\.xlsx$/i.test(f.name)?await readXlsx(f):readCsv(await f.text());const rows=invRows(mx);if(!rows.length){$('#ivprev').innerHTML='<p class="note" role="alert">Aucune ligne à importer : remplissez au moins la colonne Désignation.</p>';return}const seen=new Set();invPreview(rows.map(r=>invCheck(r,seen)))}
+  catch(err){$('#ivprev').innerHTML=`<p class="note" role="alert" style="color:#B3261E">${esc(err.message||'Fichier illisible')}</p>`}};
+ document.querySelectorAll('[data-isel]').forEach(c=>c.onchange=()=>{c.checked?S.eqSel.add(c.dataset.isel):S.eqSel.delete(c.dataset.isel);vInv(tabs)});
+ if(n){$('#ivall').onclick=()=>{if(list.every(e=>S.eqSel.has(e.id)))list.forEach(e=>S.eqSel.delete(e.id));else list.forEach(e=>S.eqSel.add(e.id));vInv(tabs)};$('#ivlabs').onclick=()=>labelsPdf(list.filter(e=>S.eqSel.has(e.id)))}}
+
+/* ---------- Inventaire par salle (pointage au scan) ---------- */
+function sesExpected(){const q=S.ses;return EQ().filter(e=>e.code&&(e.destServiceId||e.serviceId)===q.sv.id&&normK(e.lieu)===normK(q.lieu))}
+function sesStart(){const s=set();if(!(s.services||[]).length){toast('Ajoutez d’abord des services dans Paramètres.');return}
+ const lieux=sv=>[...new Set(EQ().filter(e=>(e.destServiceId||e.serviceId)===sv&&e.lieu).map(e=>e.lieu))].sort();
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="sf"><h2 style="font-size:22px">Inventaire par salle</h2><p class="note">Choisissez la salle à parcourir. Vous scannerez ensuite chaque bien qui s’y trouve.</p>
+ <label>Service *<select name="sv" id="sfs">${s.services.map(v=>`<option value="${esc(v.id)}">${esc(v.name)}</option>`).join('')}</select></label>
+ <label>Lieu (salle, bureau) *<input name="lieu" id="sfl" list="sfd" required placeholder="Ex. Salle 2" autocomplete="off"></label><datalist id="sfd"></datalist>
+ <div class="acts"><button type="button" class="btn" data-close>Annuler</button><button class="btn pri" type="submit">Commencer</button></div></form></div>`);
+ const fill=()=>{$('#sfd').innerHTML=lieux($('#sfs').value).map(l=>`<option value="${esc(l)}">`).join('')};fill();$('#sfs').onchange=fill;
+ $('#sf').onsubmit=ev=>{ev.preventDefault();const fd=new FormData(ev.target);const sv=s.services.find(v=>v.id===fd.get('sv'));const lieu=String(fd.get('lieu')||'').trim();if(!sv||!lieu)return;
+  S.ses={sv,lieu,found:new Set(),extra:new Map(),unknown:[],at:Date.now()};S.sesOpen=true;closeLayer();vEq()}}
+function sesScan(txt){const q=S.ses;const e=findEquip(txt);
+ if(!e){const t=String(txt||'').trim();if(t&&!q.unknown.includes(t))q.unknown.push(t);toast('Code inconnu : à ajouter dans la liste « Inconnus »');vSes();return}
+ if(q.found.has(e.id)){toast('Déjà pointé : '+e.code);return}
+ if(sesExpected().some(x=>x.id===e.id)){q.found.add(e.id);q.extra.delete(e.id);toast('Trouvé : '+(e.designation||e.code))}
+ else{q.extra.set(e.id,e);toast('Ce bien est enregistré ailleurs : voir « Ailleurs »')}
+ vSes()}
+async function sesMove(id){const q=S.ses;const cur=await freshEx(id);if(!cur)return;const {id:_,...data}=cur;
+ await S.db.doc('expressions/'+id).set({...data,destServiceId:q.sv.id,lieu:q.lieu,history:[...(cur.history||[]),{step:cur.step,by:actor(),at:Date.now(),kind:'edit',comment:'Destination (inventaire) : '+q.sv.name+' · '+q.lieu}]});
+ q.extra.delete(id);q.found.add(id);toast('Déplacé ici');vSes()}
+function vSes(){const q=S.ses;if(!q){S.sesOpen=false;vEq();return}
+ const exp=sesExpected(),expIds=new Set(exp.map(e=>e.id)),pend=exp.filter(e=>!q.found.has(e.id)),found=exp.filter(e=>q.found.has(e.id)),outs=[...q.found].filter(id=>!expIds.has(id)).map(id=>EQ().find(x=>x.id===id)).filter(Boolean);
+ const row=(e,btn)=>`<tr><td><b>${esc(e.code)}</b></td><td>${esc(e.designation||'')}${e.ancienCode?` <span class="note">(ancien code ${esc(e.ancienCode)})</span>`:''}</td><td>${btn||''}</td></tr>`;
+ const sec=(t,n,body,cls)=>`<h3 style="margin:16px 0 6px;${cls||''}">${t} (${n})</h3>${n?`<table class="stack"><tbody>${body}</tbody></table>`:'<p class="note">Aucun.</p>'}`;
+ $('#main').innerHTML=`<h2>Inventaire : ${esc(q.sv.name)} · ${esc(q.lieu)}</h2><p class="lead">${found.length+outs.length} pointé${found.length+outs.length>1?'s':''} sur ${exp.length} attendu${exp.length>1?'s':''}. Scannez chaque bien de la salle, ou pointez-le à la main si l’étiquette est illisible.</p>
+ <div class="bar"><button class="btn pri scanhero" id="sscan">Scanner un bien</button></div>
+ <div class="bar"><label>ou saisir le code, ou scanner avec un lecteur<input id="scode" placeholder="Code ou ancien code" autocomplete="off"></label><button class="btn" id="sgo">Pointer</button></div>
+ <div class="bar"><button class="btn" id="sadd">Ajouter un bien sans étiquette</button><button class="btn" id="squit">Quitter (reprendre plus tard)</button><button class="btn pri" id="send">Clôturer l’inventaire</button></div>
+ ${sec('À pointer',pend.length,pend.map(e=>row(e,`<button class="btn" data-spoint="${esc(e.id)}">Pointer</button>`)).join(''))}
+ ${sec('Trouvés',found.length+outs.length,found.map(e=>row(e,`<button class="btn" data-sunpoint="${esc(e.id)}">Retirer</button>`)).join('')+outs.map(e=>row(e,'<span class="note">ajouté à la salle</span>')).join(''))}
+ ${sec('Enregistrés ailleurs',q.extra.size,[...q.extra.values()].map(e=>row(e,`<button class="btn pri" data-smove="${esc(e.id)}">Déplacer ici</button>`)+`<tr><td colspan="3" class="note">Enregistré : ${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}</td></tr>`).join(''))}
+ ${sec('Inconnus',q.unknown.length,q.unknown.map((t,i)=>`<tr><td colspan="2"><b>${esc(t.length>60?t.slice(0,60)+'…':t)}</b></td><td><button class="btn pri" data-sunk="${i}">Ajouter ce bien</button></td></tr>`).join(''))}`;
+ const go=t=>{if(t)sesScan(t)};$('#sscan').onclick=()=>scanCam(go);$('#sgo').onclick=()=>go($('#scode').value.trim());$('#scode').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();go($('#scode').value.trim())}};
+ try{if(matchMedia('(pointer:fine)').matches)$('#scode').focus()}catch(_){}
+ document.querySelectorAll('[data-spoint]').forEach(b=>b.onclick=()=>{q.found.add(b.dataset.spoint);vSes()});
+ document.querySelectorAll('[data-sunpoint]').forEach(b=>b.onclick=()=>{q.found.delete(b.dataset.sunpoint);vSes()});
+ document.querySelectorAll('[data-smove]').forEach(b=>b.onclick=()=>sesMove(b.dataset.smove));
+ document.querySelectorAll('[data-sunk]').forEach(b=>b.onclick=()=>{const i=+b.dataset.sunk,t=q.unknown[i];invForm({service:q.sv.name,lieu:q.lieu,ancien:/^https?:/i.test(t)?'':t,after:m=>{q.found.add(m.id);q.unknown.splice(q.unknown.indexOf(t),1);vSes()}})});
+ $('#sadd').onclick=()=>invForm({service:q.sv.name,lieu:q.lieu,after:m=>{q.found.add(m.id);vSes()}});
+ $('#squit').onclick=()=>{S.sesOpen=false;vEq()};$('#send').onclick=sesClose}
+function sesClose(){const q=S.ses;const exp=sesExpected(),pend=exp.filter(e=>!q.found.has(e.id)),n=q.found.size;
+ layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><div class="modal form"><h2 style="font-size:22px">Clôturer l’inventaire</h2><p>${esc(q.sv.name)} · ${esc(q.lieu)}</p><p><b>${n}</b> pointé${n>1?'s':''}, <b>${pend.length}</b> manquant${pend.length>1?'s':''}, <b>${q.extra.size}</b> enregistré${q.extra.size>1?'s':''} ailleurs, <b>${q.unknown.length}</b> inconnu${q.unknown.length>1?'s':''}.</p>
+ <p class="note">Les biens pointés gardent la date de ce contrôle. Les manquants sont marqués « manquant » dans la liste. Un procès-verbal PDF est téléchargé.</p>
+ <div class="acts"><button class="btn" data-close>Continuer l’inventaire</button><button class="btn pri" id="sok">Clôturer et télécharger le PV</button></div></div></div>`);
+ $('#sok').onclick=async()=>{const b=$('#sok');b.disabled=true;const at=Date.now(),by=actor();let i=0;const tot=n+pend.length;
+  try{for(const id of q.found){const cur=await freshEx(id);if(cur){const {id:_,invMissing,...data}=cur;await S.db.doc('expressions/'+id).set({...data,lastInv:{at,by,lieu:q.lieu,sv:q.sv.id}})}b.textContent='Enregistrement… '+(++i)+'/'+tot}
+   for(const e of pend){const cur=await freshEx(e.id);if(cur){const {id:_,...data}=cur;await S.db.doc('expressions/'+e.id).set({...data,invMissing:{at,by,lieu:q.lieu,sv:q.sv.id}})}b.textContent='Enregistrement… '+(++i)+'/'+tot}}
+  catch(err){toast(err.message||'Enregistrement interrompu');b.disabled=false;b.textContent='Réessayer';return}
+  const foundList=[...q.found].map(id=>EQ().find(x=>x.id===id)).filter(Boolean);
+  try{await sesPdf(q,foundList,pend,[...q.extra.values()],q.unknown,at,by)}catch(_){toast('Inventaire enregistré, mais le PDF n’a pas pu être créé.')}
+  S.ses=null;S.sesOpen=false;closeLayer();toast('Inventaire clôturé');vEq()}}
+async function sesPdf(q,found,pend,extra,unk,at,by){if(!window.jspdf)throw new Error('pdf');const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});let y=18;const W=182,M=14;
+ const line=(t,fs,b,gap)=>{doc.setFont('helvetica',b?'bold':'normal');doc.setFontSize(fs||10);for(const l of doc.splitTextToSize(String(t),W)){if(y>280){doc.addPage();y=18}doc.text(l,M,y);y+=(gap||5)}};
+ const org=set().label?.org||'';if(org)line(org,10,false,6);line('Procès-verbal d’inventaire',17,true,9);
+ line('Service : '+q.sv.name,11,false,6);line('Lieu : '+q.lieu,11,false,6);line('Date : '+new Date(at).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}),11,false,6);line('Établi par : '+nm(by),11,false,8);
+ line(`Bilan : ${found.length} pointé(s), ${pend.length} manquant(s), ${extra.length} enregistré(s) ailleurs, ${unk.length} inconnu(s).`,11,true,9);
+ const sec=(t,list,f)=>{line(t+' ('+list.length+')',12,true,7);if(!list.length)line('Aucun.',10,false,6);list.forEach(x=>line('• '+f(x),10,false,5));y+=3};
+ const lbl=e=>e.code+' · '+(e.designation||'')+(e.ancienCode?' (ancien code '+e.ancienCode+')':'');
+ sec('Biens manquants',pend,lbl);sec('Biens pointés',found,lbl);sec('Enregistrés ailleurs (non pointés ici)',extra,e=>lbl(e)+' — enregistré : '+svcName(e.destServiceId||e.serviceId)+(e.lieu?' · '+e.lieu:''));sec('Codes inconnus',unk,t=>t);
+ y+=10;if(y>250){doc.addPage();y=30}line('Signature du responsable du service :',10,false,20);line('Signature de la personne qui a fait l’inventaire :',10,false,5);
+ await save('inventaire-'+clip(q.sv.name)+'-'+clip(q.lieu)+'-'+today()+'.pdf',doc.output('blob'))}
 
 /* ---------- Amortissement et état de santé d'un équipement ---------- */
 const DAY=864e5;
@@ -733,7 +896,7 @@ function diagEquip(e){const a=amort(e),pi=panneInfo(e),al=set().alerte,out=[];
  else if(pi.recent>=Math.max(2,al.pannes-1))out.push({lvl:'warn',t:`<b>À surveiller :</b> ${pi.recent} pannes sur les ${al.mois} derniers mois.`});
  return out}
 const restTxt=j=>j>=730?Math.floor(j/365.25)+' ans':j>=60?Math.round(j/30.44)+' mois':j+' jour'+(j>1?'s':'');
-function terrainBlock(id){const e=S.exps.find(x=>x.id===id);if(!e)return '';const a=demOnly()?null:amort(e),pi=panneInfo(e),dg=demOnly()?[]:diagEquip(e);
+function terrainBlock(id){const e=EQ().find(x=>x.id===id);if(!e)return '';const a=demOnly()?null:amort(e),pi=panneInfo(e),dg=demOnly()?[]:diagEquip(e);
  const money=v=>esc(String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g,' '))+' FCFA';
  const rows=[['État actuel',etatPill(e)],['Pannes signalées',`${pi.n}${pi.n?` (dont ${pi.recent} sur les ${set().alerte.mois} derniers mois)`:''}`],pi.n?['Temps total en panne',pi.days<1?'moins d’un jour':pi.days+' jour'+(pi.days>1?'s':'')]:null];
  if(a){rows.push(['Durée d’amortissement',a.ans+' an'+(a.ans>1?'s':'')+' (linéaire)']);rows.push(['Valeur d’acquisition',money(a.mt)+(e.taxe?' '+esc(e.taxe):'')]);rows.push(['Amorti à',Math.round(a.pct*100)+' %']);rows.push(['Valeur nette actuelle',money(a.net)]);rows.push([a.done?'Amortissement':'Temps d’amortissement restant',a.done?'terminé le '+longD(a.fin.getTime()):restTxt(a.restJ)+' (jusqu’au '+longD(a.fin.getTime())+')'])}
@@ -752,8 +915,8 @@ const etatOf=e=>e.etat||'En service';
 const etatPill=e=>{const t=etatOf(e);return `<span class="pill" style="${t==='En panne'?'background:#FDE2E0;color:#B3261E':t==='Hors service'?'background:#E5E5E5;color:#444':'background:var(--lime);color:#1B5E20'}">${esc(t)}</span>`};
 function bindEqTabs(){document.querySelectorAll('[data-eqtab]').forEach(b=>b.onclick=()=>{S.eqTab=b.dataset.eqtab;vEq()})}
 function findEquip(txt){const t=String(txt||'').trim();if(!t)return null;const m=t.match(/#(?:rapport|fiche)-([^&\s]+)/);const id=m?decodeURIComponent(m[1]):'';const up=clip(t);
- return S.exps.find(e=>e.code&&(e.id===id||e.id===t||clip(e.code)===up))||null}
-function vTerrain(tabs){const eq=S.exps.filter(e=>e.code);
+ return EQ().find(e=>e.code&&(e.id===id||e.id===t||clip(e.code)===up||(e.ancienCode&&clip(e.ancienCode)===up)))||null}
+function vTerrain(tabs){const eq=EQ().filter(e=>e.code);
  const pan=eq.filter(e=>etatOf(e)==='En panne'),hs=eq.filter(e=>etatOf(e)==='Hors service');
  const ev=eq.flatMap(e=>(e.terrain||[]).map(x=>({...x,e}))).sort((a,b)=>b.at-a.at).slice(0,15);
  $('#main').innerHTML=`<h2>Équipements</h2>${tabs}<p class="lead">Scannez l’étiquette d’un équipement pour l’ouvrir tout de suite : signaler une panne, noter une réparation, un contrôle, un déplacement ou voir son rapport.</p>
@@ -794,7 +957,7 @@ async function scanCam(done){
    const q=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});return q?.data||''};
   const tick=async()=>{if(me.stop||!$('#cam'))return stopCam();try{const txt=await read();if(txt){stopCam();closeLayer();done(txt);return}}catch(_){}setTimeout(tick,det?250:200)};tick()
  }catch(err){note(err?.name==='NotAllowedError'?'Accès à la caméra refusé : autorisez-le dans les réglages du navigateur, ou saisissez le code.':err?.message==='jsQR'?'Le lecteur n’a pas pu se charger (connexion). Saisissez le code, ou scannez avec l’appareil photo du téléphone.':'Caméra indisponible : saisissez le code, ou scannez avec l’appareil photo du téléphone.')}}
-function terrainActions(id,sk){const e=S.exps.find(x=>x.id===id);if(!e)return;if(!sk&&canRecv(e)){askReception(id,()=>terrainActions(id,true));return}
+function terrainActions(id,sk){const e=EQ().find(x=>x.id===id);if(!e)return;if(!sk&&canRecv(e)){askReception(id,()=>terrainActions(id,true));return}
  const last=(e.terrain||[]).slice(-3).reverse();
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><div class="modal form"><h2 style="font-size:22px">${esc(e.code)}</h2><p>${esc(e.designation||'')} · ${esc(svcName(e.destServiceId||e.serviceId))}${e.lieu?' · '+esc(e.lieu):''}<br>État : ${etatPill(e)}</p>
  ${last.length?`<ul class="rptl" style="font-size:14px">${last.map(x=>`<li><span>${esc(x.label||x.type)}${x.note?' : '+esc(x.note):''}</span><span>${tD(x.at)}</span></li>`).join('')}</ul>`:''}
@@ -808,7 +971,7 @@ function terrainActions(id,sk){const e=S.exps.find(x=>x.id===id);if(!e)return;if
  <button class="btn" data-ta="rapport">Voir le rapport de l’équipement</button>
  <button type="button" class="btn" data-close>Fermer</button></div></div></div>`);
  document.querySelectorAll('[data-ta]').forEach(b=>b.onclick=()=>{const a=b.dataset.ta;if(a==='rapport'){closeLayer();showReport(id);return}if(a==='deplace'){closeLayer();askMove(id);return}if(a==='sign'){closeLayer();askSignature(id);return}terrainForm(id,a)})}
-function terrainForm(id,a){const e=S.exps.find(x=>x.id===id);
+function terrainForm(id,a){const e=EQ().find(x=>x.id===id);
  const T={panne:['Signaler une panne','Décrivez la panne','En panne','Panne signalée',true],repare:['Remise en service','Ce qui a été fait (réparation, pièce changée…)','En service','Remis en service',false],controle:['Contrôle sur place','Constat','','Contrôle',false],hs:['Mise hors service','Motif','Hors service','Mis hors service',true]}[a];
  layer(`<div class="ov" style="justify-content:center;align-items:center" data-close><form class="modal form" id="tf"><h2 style="font-size:22px">${esc(T[0])}</h2><p class="note">${esc(e.code)} · ${esc(e.designation||'')}</p>
  ${a==='controle'?'<label>État constaté<select name="c"><option>Bon état</option><option>À surveiller</option><option>Défectueux</option></select></label>':''}
@@ -1134,9 +1297,9 @@ function vSet(){const s=set();const c=s.code,L=s.label;
  /* test users */
  if($('#ftu'))$('#ftu').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);const roles=fd.getAll('r');if(!roles.length){toast('Cochez au moins un rôle');return}saveSet({testUsers:[...(s.testUsers||[]),{id:uidGen(),name:String(fd.get('name')).trim(),roles,serviceId:fd.get('svc')||''}]})};
  document.querySelectorAll('[data-deltu]').forEach(b=>b.onclick=()=>{if(S.actAs===b.dataset.deltu)S.actAs=null;saveSet({testUsers:(s.testUsers||[]).filter(u=>u.id!==b.dataset.deltu)})});
- if($('#deltest'))$('#deltest').onclick=async()=>{const b=$('#deltest');const l=S.exps.filter(e=>e.test);if(!l.length){toast('Aucune expression de test');return}if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Confirmer : supprimer '+l.length+' expression(s) de test';return}for(const e of l)await S.db.doc('expressions/'+e.id).delete();toast(l.length+' expression(s) de test supprimée(s)');render()};
+ if($('#deltest'))$('#deltest').onclick=async()=>{const b=$('#deltest');const l=EQ().filter(e=>e.test);if(!l.length){toast('Aucune expression de test');return}if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Confirmer : supprimer '+l.length+' expression(s) de test';return}for(const e of l)await S.db.doc('expressions/'+e.id).delete();toast(l.length+' expression(s) de test supprimée(s)');render()};
  $('#reset').onclick=async()=>{const b=$('#reset');if(b.dataset.sure!=='1'){askPwd('Repartir à zéro','Cette action efface toutes les expressions. Pour protéger vos données, entrez votre mot de passe.',()=>{b.dataset.sure='1';b.textContent='Confirmer : effacer les '+S.exps.length+' expressions (définitif)';b.style.background='var(--coral)';b.style.color='#fff'});return}
-  b.disabled=true;b.textContent='Effacement…';try{for(const e of S.exps)await S.db.doc('expressions/'+e.id).delete();await S.db.doc('config/counters').set({});toast('Application remise à zéro')}catch(err){toast('Effacement interrompu : '+(err?.message||err))}render()};
+  b.disabled=true;b.textContent='Effacement…';try{for(const e of EQ())await S.db.doc('expressions/'+e.id).delete();await S.db.doc('config/counters').set({});toast('Application remise à zéro')}catch(err){toast('Effacement interrompu : '+(err?.message||err))}render()};
  /* code */
  const cc={...c,blocks:c.blocks.map(b=>({...b}))};
  const prev=()=>{cc.prefix=$('#cpre').value;cc.sep=$('#csep').value;cc.digits=Math.min(8,Math.max(1,+$('#cdig').value||1));cc.global=$('#cglob').checked;$('#cprev').innerHTML=codeBreaks(joinCode(codeParts(cc,ex,'SALLE2',42),cc))||'—'};prev();
@@ -1161,7 +1324,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-open],[dat
  if(t.hasAttribute('data-close')){if(t.classList.contains('ov')&&e.target!==t)return;closeLayer();return}
  e.preventDefault();
  if(t.dataset.notify)askNotify(t.dataset.notify);else if(t.dataset.inform)askInform(t.dataset.inform);else if(t.dataset.open)openEx(t.dataset.open);else if(t.dataset.adv)askAdvance(t.dataset.adv);else if(t.dataset.rej)askReject(t.dataset.rej);
- else if(t.dataset.lbl)labelsPdf([S.exps.find(x=>x.id===t.dataset.lbl)]);else if(t.dataset.edit)askEdit(t.dataset.edit);else if(t.dataset.move)askMove(t.dataset.move);else if(t.dataset.reopen)askReopen(t.dataset.reopen);else if(t.dataset.lateAcq)lateAcq(t.dataset.lateAcq);else if(t.hasAttribute('data-late')){S.filters.chez='retard';location.hash='#suivi';render()}});
+ else if(t.dataset.lbl)labelsPdf([EQ().find(x=>x.id===t.dataset.lbl)]);else if(t.dataset.edit)askEdit(t.dataset.edit);else if(t.dataset.move)askMove(t.dataset.move);else if(t.dataset.reopen)askReopen(t.dataset.reopen);else if(t.dataset.lateAcq)lateAcq(t.dataset.lateAcq);else if(t.hasAttribute('data-late')){S.filters.chez='retard';location.hash='#suivi';render()}});
 
 boot();
 }
